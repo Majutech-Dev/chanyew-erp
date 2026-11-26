@@ -31,6 +31,27 @@ A rough date is enough for now — it sets when testing can start.
 
 ---
 
+## Before anything is loaded: may we put real customer data on the test server?
+
+The test server is an AWS machine in Singapore, reached over HTTPS and kept behind a site
+password at all times. The system itself has no individual logins yet — everyone who opens it
+picks a role from a list — which is why the password is there and why it stays on.
+
+Before real customer records go on it we need Chan Yew's agreement, and answers to:
+
+- Is there anything in your PDPA obligations or your customer terms that limits putting customer
+  names, phone numbers and e-mail addresses on a test system?
+- Does the data have to remain in Singapore? The server is in Singapore today, but we should
+  record that as a requirement rather than a coincidence.
+- Who should be given the test login? We need names, so the password goes only to them.
+- How long should the data stay on the test server, and should we clear it when testing ends?
+
+**If any of this is unsettled, testing does not have to wait.** Testers can work through the
+whole system on invented records and we can load the real data later. It is a better order
+anyway: the people testing learn the system on data nobody minds them breaking.
+
+---
+
 ## Needed before we load the data
 
 ### 1. Is Chan Yew Singapore registered for GST?
@@ -44,6 +65,11 @@ If yes, we also need the **GST registration number** for the printed invoice.
 | If we do not hear back |
 |---|
 | Imported invoices carry 0% tax. New invoices raised in the system still use the branch rate of 9% |
+
+Note what a **no** means for us, not only for the old invoices: a new invoice takes its tax rate
+from the Singapore branch setting, so if Chan Yew is not registered we must set that rate to 0%
+as well. Otherwise the imported invoices would correctly show no GST while every new one quietly
+adds 9%.
 
 ### 2. Are customer payments recorded in Sage CRM?
 
@@ -118,11 +144,48 @@ afterwards means two numbering styles in the same year.
 |---|
 | Imported records keep their original Sage numbers; anything new uses the system's own format |
 
+### 7. Can we have the Singapore price list?
+
+Each service in the repair glossary carries a suggested price, which whoever raises the order can
+change. Those suggestions are invented at the moment. Testing still works — every price can be
+typed in — but testers cannot tell us whether pricing behaves sensibly when none of the figures
+resemble Chan Yew's own.
+
+Kuala Lumpur and Bangkok can follow later: those branches convert the Singapore figure using an
+exchange rate set in the system, which is currently our estimate rather than yours.
+
+| If we do not hear back |
+|---|
+| The glossary keeps its invented suggestions and every price is typed in by hand during testing |
+
+### 8. Leave: public holidays, leave types and carry-forward
+
+The system counts leave Monday to Friday and does **not** deduct public holidays, because we have
+no HR policy to work from. Entitlement defaults to 14 days a year, 18 for senior staff.
+
+This is the one testers are most likely to report as a fault, so it is worth saying up front that
+it is deliberate. To finish it properly we need:
+
+- the public holiday calendar for each country
+- the leave types Chan Yew uses besides annual leave — medical, unpaid, anything else
+- whether unused leave carries into the next year, and whether there is a cap
+
+| If we do not hear back |
+|---|
+| Leave stays Monday to Friday with no public holidays deducted, at 14 and 18 days |
+
 ---
 
 ## Can follow later
 
-These do not hold up the data load, but they do hold up the printed documents:
+These do not hold up the data load or the testing.
+
+- **WhatsApp messages are not sent.** When an item reaches *Pending collection* the system writes
+  the "ready for collection" message to a log rather than sending it, so testers can read the
+  wording but nothing reaches a customer. Switching it on needs to know which WhatsApp Business
+  provider Chan Yew wants and whose account the messages come from.
+
+And these hold up the printed documents:
 
 - **Malaysia and Thailand company details** — legal entity names, registration and tax numbers,
   addresses, bank details and payment terms. Until these arrive both branches print on the
@@ -134,5 +197,5 @@ These do not hold up the data load, but they do hold up the printed documents:
 
 ---
 
-Tracked in this repository as Q-1 … Q-6 in `SAGE-CRM-MIGRATION.md` section 6, and as D-05,
-D-06, D-07, D-15, D-16 and D-17 in `DEFERRED.md`.
+Tracked in this repository as Q-1 … Q-6 in `SAGE-CRM-MIGRATION.md` section 6, and as D-02, D-05,
+D-06, D-07, D-09, D-10, D-12, D-15, D-16 and D-17 in `DEFERRED.md`.
