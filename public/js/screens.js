@@ -646,3 +646,38 @@ erpScreen({
   },
   renderTab: {},
 });
+
+// ---------- Set-up: Users (Super Admin) ----------
+const roleLabel = u => u.role === 'super' ? `Super Admin – all branches${u.canSwitch ? ' · can switch user' : ''}` : `${S.C.ROLES[u.role]} – ${branch(u.branchId)?.name || u.branchId}`;
+erpScreen({
+  route: 'users', title: 'Users', noun: 'user',
+  list: () => isSuper() ? S.data.users : [], ref: r => r.username, status: r => r.status, statuses: ['Active', 'Inactive'],
+  filters: [{ k: 'q', label: 'Name / username', cls: 'wide', match: (r, v) => textMatch(v, r.name, r.username) },
+    { k: 'branchId', label: 'Branch', type: 'select', options: () => branchOpts(true), match: (r, v) => r.branchId === v }],
+  sorts: [['br', 'Branch', (a, b) => (a.branchId || ' ').localeCompare(b.branchId || ' ') || a.username.localeCompare(b.username, undefined, { numeric: true })], ['name', 'Name A–Z', (a, b) => a.name.localeCompare(b.name)]],
+  columns: [['Username', r => `<span class="mono">${esc(r.username)}</span>`], ['Name', r => esc(r.name)], ['Access', r => esc(roleLabel(r))], ['Title', r => esc(r.title)],
+    ['Password', r => r.pwDefault ? badge('Initial', 'warn') : badge('Changed', 'ok')], ['Status', r => badge(r.status)]],
+  tabs: [['main', 'Main Info'], ['history', 'History']],
+  newWhy: () => isSuper() ? '' : 'Only a Super Admin can add users',
+  actions: r => [{ label: '🔑 Reset password', why: isSuper() ? '' : 'Only a Super Admin',
+    run: () => dialog({ title: `Reset password – ${r.username}`, okLabel: 'Reset', okClass: 'danger',
+      body: `<div class="alert info">The password of <b>${esc(r.name)}</b> goes back to their initial password and they are signed out. Tell them to change it after signing in.</div>`,
+      onOk: () => api('user.resetPassword', { id: r.id }, { quiet: true }).then(() => toast('Password reset')) }) }],
+  main: {
+    canEdit: () => isSuper() ? '' : 'Only a Super Admin can change users',
+    lockNote: () => 'New users start with the default password (or their initial password from the server set-up). Changing the access, branch or status signs the user out.',
+    render: (r, ed) => section('Sign-in', fld('req', 'Username', inp('username', ro(r, 'username'), 'text', !ed, 'autocapitalize="none" spellcheck="false" maxlength="30"')) + fld('req', 'Name', inp('name', ro(r, 'name'), 'text', !ed), 'wide')
+        + fld('opt', 'Title', inp('title', ro(r, 'title'), 'text', !ed, 'list="positions"')) + sysF('Password', 'pw'))
+      + section('Access', fld('req', 'Role', sel('role', [['ops', 'Branch user – own branch, no money summaries'], ['manager', 'Branch admin – own branch, with its money figures on the dashboard'], ['super', 'Super Admin – all branches, money summaries, set-up']], r?.role || 'ops', !ed), 'span2')
+        + fld('req', 'Branch', sel('branchId', [['', '— (all branches)'], ...S.data.branches.map(b => [b.id, `${b.id} – ${b.name}`])], r?.branchId ?? (S.scope || 'SG'), !ed))
+        + fld('opt', 'Status', sel('status', ['Active', 'Inactive'], r?.status || 'Active', !ed))),
+    compute: (form, r) => { const fd = Object.fromEntries(new FormData(form)); const v = k => fd[k] ?? r?.[k] ?? ''; const errors = [];
+      if (!v('username')) errors.push('Username is required.'); if (!v('name')) errors.push('Name is required.');
+      if (v('role') !== 'super' && !v('branchId')) errors.push('Choose the branch of a branch user or branch admin.');
+      if (r?.id === me().id && (v('role') !== 'super' || v('status') !== 'Active')) errors.push('You cannot remove your own Super Admin access.');
+      return { errors, sys: { pw: !r ? 'Default (on save)' : r.pwDefault ? 'Initial – not changed yet' : 'Changed by the user' } }; },
+    save: (fd, r) => api('user.save', { ...fd, id: r?.id }),
+  },
+  renderTab: {},
+});
+

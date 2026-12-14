@@ -1,11 +1,12 @@
 'use strict';
 // Acceptance tests – one per key requirement (see docs/REQUIREMENTS.md).
+process.env.INITIAL_PASSWORDS = '';   // tests use the default password whatever the local .env says
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildSeed } = require('../server/seed');
 const { runAction, stateFor, today, addDays } = require('../server/workflow');
 
-const fresh = () => { const db = buildSeed(); const u = id => db.users.find(x => x.id === id); return { db, SUPER: u('U1'), SG: u('U2'), MY: u('U3'), TH: u('U4') }; };
+const fresh = () => { const db = buildSeed(); const u = n => db.users.find(x => x.username === n); return { db, SUPER: u('weiwen'), SG: u('sg1'), MY: u('kl1'), TH: u('bkk1') }; };
 const run = (db, user, name, p) => runAction(db, user, name, p);
 const cust = (db, name) => db.customers.find(c => c.name.startsWith(name));
 const tech = (db, b) => db.staff.find(s => s.isTechnician && s.branchId === b && s.status === 'Active');
@@ -196,21 +197,78 @@ test('AT-14 Every change writes history and the audit trail', () => {
   assert.ok(db.audit.some(a => a.action === 'Customer edited' && a.ref === c.code));
 });
 
-test('AT-15 HTTP: actions require a demo user; state is scoped by X-User-Id', async () => {
+test('AT-15 HTTP: sign-in with username and password; state is scoped to the signed-in user; no password hashes sent', async () => {
   const { createServer } = require('../server/server');
   const { db } = fresh();
   const srv = createServer(db, () => {}).listen(0);
   await new Promise(r => srv.once('listening', r));
   const base = `http://127.0.0.1:${srv.address().port}`;
+  const post = (path, body, cookie = '') => fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(body) });
+  const login = async (username, password) => { const r = await post('/api/login', { username, password }); return { status: r.status, cookie: (r.headers.get('set-cookie') || '').split(';')[0] }; };
   try {
-    const anon = await fetch(base + '/api/action/customer.save', { method: 'POST', body: '{}' });
-    assert.equal(anon.status, 401);
-    const st = await (await fetch(base + '/api/state', { headers: { 'X-User-Id': 'U4' } })).json();
-    assert.ok(st.workOrders.every(w => w.branchId === 'TH'));
+    assert.equal((await post('/api/action/customer.save', {})).status, 401);
+    assert.equal((await fetch(base + '/api/state')).status, 401);
+    assert.equal((await fetch(base + '/api/state', { headers: { 'X-User-Id': 'U1' } })).status, 401);   // the old demo header no longer works
+    assert.equal((await login('bkk1', 'wrong')).status, 401);
+    const th = await login('BKK1', 'password');
+    assert.equal(th.status, 200);
+    assert.match(th.cookie, /^cy_sid=\w{64}$/);
+    const st = await (await fetch(base + '/api/state', { headers: { Cookie: th.cookie } })).json();
+    assert.equal(st.me.username, 'bkk1');
+    assert.ok(st.workOrders.length && st.workOrders.every(w => w.branchId === 'TH'));
+    assert.deepEqual(st.users.map(u => u.username), ['bkk1']);
+    assert.ok(!JSON.stringify(st).includes('passwordHash'));
+    // actions must be JSON (stops cross-site form posts)
+    assert.equal((await fetch(base + '/api/action/customer.save', { method: 'POST', headers: { Cookie: th.cookie, 'Content-Type': 'text/plain' }, body: '{}' })).status, 415);
+    const ww = await login('weiwen', 'password');
+    const all = await (await fetch(base + '/api/state', { headers: { Cookie: ww.cookie } })).json();
+    assert.equal(all.users.length, 23);
+    assert.ok(!JSON.stringify(all).includes('passwordHash'));
+    // sign out ends the session
+    await post('/api/logout', {}, th.cookie);
+    assert.equal((await fetch(base + '/api/state', { headers: { Cookie: th.cookie } })).status, 401);
+    // repeated failures are throttled
+    for (let i = 0; i < 8; i++) await login('kl2', 'nope');
+    assert.equal((await login('kl2', 'password')).status, 429);
     const page = await fetch(base + '/');
     assert.equal(page.status, 200);
     assert.notEqual((await fetch(base + '/%2e%2e/server/server.js')).status, 200);
+    assert.equal((await fetch(base + '/uploads/x.jpg')).status, 401);
   } finally { srv.close(); }
+});
+
+test('AT-18 Users: one main admin (all branches) and six branch users per branch; only the main admin manages users; password change and reset', async () => {
+  const { db, SUPER, SG } = fresh();
+  const { verifyPassword } = require('../server/auth');
+  assert.equal(SUPER.name, 'Chan Wei Wen');
+  assert.equal(SUPER.role, 'super');
+  for (const [b, prefix] of [['SG', 'sg'], ['MY', 'kl'], ['TH', 'bkk']]) {
+    const users = db.users.filter(u => u.branchId === b && u.role === 'ops');
+    assert.deepEqual(users.map(u => u.username), [1, 2, 3, 4, 5, 6].map(i => prefix + i));
+    assert.deepEqual(db.users.filter(u => u.branchId === b && u.role === 'manager').map(u => u.username), [prefix + 'admin']);
+    assert.ok(users.every(u => u.role === 'ops' && u.status === 'Active'));
+  }
+  assert.ok(db.users.every(u => u.pwDefault && verifyPassword('password', u.passwordHash)));
+  // branch users cannot manage users
+  assert.throws(() => run(db, SG, 'user.save', { name: 'X', username: 'x1', role: 'super' }), /Super Admin/);
+  assert.throws(() => run(db, SG, 'user.resetPassword', { id: SUPER.id }), /Super Admin/);
+  // change own password
+  assert.throws(() => run(db, SG, 'user.changePassword', { current: 'nope', password: 'leather-2026', confirm: 'leather-2026' }), /current password/);
+  assert.throws(() => run(db, SG, 'user.changePassword', { current: 'password', password: 'short', confirm: 'short' }), /8 characters/);
+  assert.throws(() => run(db, SG, 'user.changePassword', { current: 'password', password: 'leather-2026', confirm: 'leather-2027' }), /do not match/);
+  run(db, SG, 'user.changePassword', { current: 'password', password: 'leather-2026', confirm: 'leather-2026' });
+  assert.ok(verifyPassword('leather-2026', SG.passwordHash) && !SG.pwDefault);
+  // main admin resets it, adds and deactivates users; cannot lock themself out
+  run(db, SUPER, 'user.resetPassword', { id: SG.id });
+  assert.ok(verifyPassword('password', SG.passwordHash) && SG.pwDefault);
+  const u = run(db, SUPER, 'user.save', { name: 'KL Manager', username: 'KLMGR', role: 'ops', branchId: 'MY', status: 'Active' });
+  assert.equal(u.username, 'klmgr');
+  assert.equal(u.passwordHash, undefined);
+  assert.throws(() => run(db, SUPER, 'user.save', { name: 'Dup', username: 'sg1', role: 'ops', branchId: 'SG' }), /already used/);
+  assert.throws(() => run(db, SUPER, 'user.save', { name: 'No branch', username: 'nb', role: 'ops', branchId: '' }), /Branch not found/);
+  assert.throws(() => run(db, SUPER, 'user.save', { id: SUPER.id, name: SUPER.name, username: 'weiwen', role: 'ops', branchId: 'SG', status: 'Active' }), /own Super Admin access/);
+  run(db, SUPER, 'user.save', { id: SG.id, name: SG.name, username: SG.username, role: 'ops', branchId: 'SG', status: 'Inactive' });
+  assert.equal(SG.status, 'Inactive');
 });
 
 test('AT-16 Bulk set stage: ticked work orders move together; one refusal changes none; other branches refused', () => {
@@ -266,4 +324,58 @@ test('AT-17 Group invoice: groups unpaid invoices of one customer; its payment p
   run(db, SUPER, 'giv.void', { id: g2.id, reason: 'Wrong grouping' });
   assert.ok(j.every(i => i.givId === '' && i.status === 'Issued'));
   run(db, SG, 'invoice.pay', { id: j[0].id, amount: 1, date: today(), method: 'Cash' });
+});
+
+test('AT-19 Initial passwords from .env; branch admins stay in their branch; only the testing account can switch user', async () => {
+  const auth = require('../server/auth');
+  const old = fresh().db;   // data made before the .env passwords were set
+  process.env.INITIAL_PASSWORDS = 'weiwen=Main-123,sgadmin=Branch-123';
+  try {
+    const users = auth.standardUsers();
+    const by = n => users.find(u => u.username === n);
+    assert.ok(auth.verifyPassword('Main-123', by('weiwen').passwordHash) && auth.verifyPassword('Branch-123', by('sgadmin').passwordHash));
+    assert.ok(auth.verifyPassword('password', by('kladmin').passwordHash) && auth.verifyPassword('password', by('superadmin').passwordHash));
+    // older data: missing accounts are added, accounts still on the default move to their .env password
+    const db = old;
+    db.users = db.users.filter(u => u.role !== 'manager' && u.username !== 'superadmin');
+    const done = auth.migrateUsers(db);
+    assert.equal(done.length, 2);
+    assert.equal(db.users.length, 23);
+    assert.ok(auth.verifyPassword('Main-123', db.users.find(u => u.username === 'weiwen').passwordHash));
+    assert.equal(auth.migrateUsers(db).length, 0);
+  } finally { process.env.INITIAL_PASSWORDS = ''; }
+
+  // branch admin: own branch only, no Super Admin actions
+  const { db } = fresh();
+  const SGA = db.users.find(u => u.username === 'sgadmin');
+  assert.equal(SGA.role, 'manager');
+  const mine = stateFor(db, SGA);
+  assert.ok(mine.invoices.length && mine.invoices.every(i => i.branchId === 'SG'));
+  assert.throws(() => run(db, SGA, 'settings.save', { fx_MYR: 0.3, fx_THB: 0.04, followUpDays: 3 }), /Super Admin/);
+
+  // switching over HTTP
+  const { createServer } = require('../server/server');
+  const srv = createServer(db, () => {}).listen(0);
+  await new Promise(r => srv.once('listening', r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const post = (path, body, cookie) => fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(body) });
+  const login = async u => (await post('/api/login', { username: u, password: 'password' }, '')).headers.get('set-cookie').split(';')[0];
+  const state = async c => (await fetch(base + '/api/state', { headers: { Cookie: c } })).json();
+  try {
+    const ww = await login('weiwen');
+    assert.equal((await state(ww)).switcher, undefined);
+    assert.equal((await post('/api/switch', { userId: 'U2' }, ww)).status, 403);
+    const sa = await login('superadmin');
+    const st = await state(sa);
+    assert.equal(st.switcher.switched, false);
+    assert.ok(st.switcher.users.some(u => u.username === 'bkk1'));
+    const bkk1 = st.switcher.users.find(u => u.username === 'bkk1');
+    assert.equal((await post('/api/switch', { userId: bkk1.id }, sa)).status, 200);
+    const as = await state(sa);
+    assert.equal(as.me.username, 'bkk1');
+    assert.ok(as.switcher.switched && as.workOrders.every(w => w.branchId === 'TH'));
+    assert.equal((await post('/api/action/user.changePassword', { current: 'password', password: 'whatever-123', confirm: 'whatever-123' }, sa)).status, 403);
+    assert.equal((await post('/api/switch', { userId: as.switcher.real.id }, sa)).status, 200);
+    assert.equal((await state(sa)).me.username, 'superadmin');
+  } finally { srv.close(); }
 });

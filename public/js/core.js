@@ -19,19 +19,24 @@ const MONOGRAM = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy
   <text x="35.5" y="40" text-anchor="middle" font-family="EB Garamond, Garamond, serif" font-size="27" fill="currentColor">Y</text></svg>`;
 
 // ---------- state + API ----------
-const S = { data: null, userId: localGet('cy.user') || 'U1', scope: localGet('cy.scope') || '' };
+const S = { data: null, scope: localGet('cy.scope') || '' };
 function localGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
 function localSet(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } }
 
+// signed out (or session ended): show the sign-in screen; returns false so callers stop
 async function loadState() {
-  const r = await fetch('/api/state', { headers: { 'X-User-Id': S.userId } });
-  if (!r.ok) { S.userId = 'U1'; return loadState(); }
+  const r = await fetch('/api/state');
+  if (r.status === 401) { showLogin('Your session has ended – please sign in again.'); return false; }
+  if (!r.ok) throw new Error('Could not load data.');
   S.data = await r.json();
   S.C = S.data.constants;
   if (S.data.me.role !== 'super') S.scope = '';
+  return true;
 }
+const postJson = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 async function api(name, payload, { quiet = false } = {}) {
-  const r = await fetch('/api/action/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-User-Id': S.userId }, body: JSON.stringify(payload) });
+  const r = await postJson('/api/action/' + name, payload);
+  if (r.status === 401) { showLogin('Your session has ended – please sign in again.'); throw new Error('Please sign in.'); }
   const j = await r.json().catch(() => ({ ok: false, error: 'Server error' }));
   if (!j.ok) { if (!quiet) toast(j.error, 'error'); throw new Error(j.error); }
   await loadState();
@@ -40,7 +45,7 @@ async function api(name, payload, { quiet = false } = {}) {
 async function upload(file) {
   if (file.size > 5 * 1024 * 1024) throw new Error('File is larger than 5 MB.');
   const dataUrl = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(file); });
-  const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-User-Id': S.userId }, body: JSON.stringify({ dataUrl }) });
+  const r = await postJson('/api/upload', { dataUrl });
   const j = await r.json(); if (!j.ok) throw new Error(j.error); return j.url;
 }
 
@@ -142,7 +147,7 @@ const ui = {};   // per-screen state kept across re-renders
 function route() {
   if (!S.data) return;
   const [, name = '', sub = '', extra = ''] = (location.hash || '#/').split('/');
-  const navName = ['branches', 'glossary'].includes(name) ? 'settings' : name;
+  const navName = ['branches', 'glossary', 'users'].includes(name) ? 'settings' : name;
   $$('.nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === `#/${navName}`));
   const el = $('#main'); const v = VIEWS[name] || VIEWS[''];
   document.body.classList.toggle('printing', name === 'print');

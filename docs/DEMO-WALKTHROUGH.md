@@ -1,13 +1,15 @@
 # Demo walkthrough
 
-Start with `npm run seed`, then `npm start`, and open http://localhost:3120.
+Start with `npm run seed`, then `npm start`, and open http://localhost:3120. Sign in with a username below. Accounts start with the password `password` unless `.env` sets their own initial password (`INITIAL_PASSWORDS`).
 
-| Role | Demo user | Can do |
+| Role | Username | Can do |
 |---|---|---|
-| Super Admin | Grace Lim | Everything in all branches; approve leave; void invoices; reopen work orders; set-up (branches, glossary, rates) |
-| Ops – Singapore | Daniel Tan | Customers; SO, WO, invoices, group invoices, payments, staff and leave applications for Singapore |
-| Ops – Kuala Lumpur | Nurul Aina | Same, for Kuala Lumpur (MYR, SST) |
-| Ops – Bangkok | Pim Srisuk | Same, for Bangkok (THB, VAT) |
+| Super Admin | `weiwen` (Chan Wei Wen) | Everything in all branches; money summaries on the dashboard; approve leave; void invoices; reopen work orders; set-up (branches, glossary, rates, users) |
+| Super Admin (testing) | `superadmin` | Same as the Super Admin, and can switch to any user with "As …" at the top right |
+| Branch admin | `sgadmin`, `kladmin`, `bkkadmin` | Same as a branch user, plus the money figures of their branch on the dashboard |
+| Branch user – Singapore | `sg1` … `sg6` | Customers; SO, WO, invoices, group invoices, payments, staff and leave applications for Singapore. Dashboard: sales orders and work orders by stage, no money summaries |
+| Branch user – Kuala Lumpur | `kl1` … `kl6` | Same, for Kuala Lumpur (MYR, SST) |
+| Branch user – Bangkok | `bkk1` … `bkk6` | Same, for Bangkok (THB, VAT) |
 
 Keys on record screens: **F4** New · **F5** Edit · **F6** Cancel / Deactivate / Void. Records open read-only. Blue fields are mandatory, green fields are calculated and plain fields are optional.
 

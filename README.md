@@ -2,7 +2,7 @@
 
 Operations system for Chan Yew Leathers, a leather goods repair atelier with branches in Singapore, Kuala Lumpur and Bangkok. It covers the full repair job: **Customer → Sales Order (quotation, one line per item) → Work Order per item (workshop stages, technician, photos, time log) → Billing of completed items → Invoice / group invoice (GIV) → Payments**. Each branch has its own currency and tax. Management gets a consolidated dashboard, and basic HR covers staff, leave and artisan workload. Record screens follow the house desktop-ERP layout.
 
-> **Local demo mode.** Users are picked with a role switcher; this is **not authentication**. Every action is checked on the server for the chosen user. WhatsApp messages go to a **demo sink** and are never sent. Demo data is invented. This is not production-ready.
+> **UAT build.** Users sign in with a username and password; every action is checked on the server for the signed-in user. WhatsApp messages go to a **demo sink** and are never sent. This is not production-ready.
 
 ## Setup and run
 
@@ -18,9 +18,18 @@ Operations system for Chan Yew Leathers, a leather goods repair atelier with bra
 
 On first start without data, demo data is created. **Backup:** copy `data/`. To restore, stop the server and put the copy back.
 
-## Demo users (role switcher)
+## Users and sign-in
 
-Super Admin: Grace Lim (all branches) · Ops Singapore: Daniel Tan · Ops Kuala Lumpur: Nurul Aina · Ops Bangkok: Pim Srisuk. Technicians are staff records picked from a list; they do not sign in in v0.1. No passwords: demo mode only.
+| Username | Name | Access |
+|---|---|---|
+| `weiwen` | Chan Wei Wen | Super Admin – all branches, money summaries on the dashboard, set-up, user management |
+| `superadmin` | Super Admin (testing) | Super Admin for Majutech's testing – can switch to any user ("As …" at the top right) and back |
+| `sgadmin` / `kladmin` / `bkkadmin` | SG / KL / BKK Branch Admin | Branch admin – own branch, with that branch's money figures on the dashboard |
+| `sg1` … `sg6` | SG User 1–6 | Branch user – Singapore |
+| `kl1` … `kl6` | KL User 1–6 | Branch user – Kuala Lumpur |
+| `bkk1` … `bkk6` | BKK User 1–6 | Branch user – Bangkok |
+
+Each account starts with its **initial password**: the one set for it in `INITIAL_PASSWORDS` in `.env` (see `.env.example`; the values are never committed), otherwise the default password `password`. Users still on their initial password are reminded to change it (🔑 at the top right). The Super Admin can rename users, add or deactivate them and reset a password to its initial value in **Set-up → Users**. Branch users see their own branch only; their dashboard shows sales orders and work orders by stage, without money summaries (each SO / WO still shows its own price). Sessions end after 12 hours idle or when the server restarts. Technicians are staff records picked from a list; they do not sign in.
 
 ## Update log
 
@@ -28,6 +37,9 @@ Newest first. Every change request or reported issue gets a row. Status ✔ mean
 
 | # | Date | Request / issue | Cause | Change | Version | Status |
 |---|---|---|---|---|---|---|
+| 17 | 14 Dec 2026 | Add a branch admin per branch, with their own initial password, who sees that branch's finance figures on the dashboard; give weiwen his own initial password; add a Super Admin testing account `superadmin` (default password) that keeps the user switcher | v0.8.0 had only Super Admin and branch users, and no way to test as another user without their password | New role Branch admin: `sgadmin`, `kladmin`, `bkkadmin` – own branch only, management dashboard (invoiced, outstanding, overdue, revenue, technician workload) for that branch; same rights as branch users otherwise. `superadmin` can switch to any active user and back ("As …" at the top right, a note shows while switched, switching is in the audit trail; password change refused while switched); no other account can switch. Initial passwords come from `INITIAL_PASSWORDS` in `.env` (not in git); accounts missing from older data are added on start, and accounts still on the default move to their `.env` password. REQUIREMENTS R-1.4 / R-1.5 changed | 0.9.0 | ✔ |
+| 16 | 14 Dec 2026 | Replace the site-wide password prompt with a user sign-in; main admin Wei Wen sees all branches; 6 users per branch; branch dashboards show only sales orders, work orders and their stages – money summaries for the main admin only (client request 14 Dec 2026) | The app had no sign-in (D-01): nginx asked one shared password, then anyone could pick any user | Sign-in screen with username and password (scrypt hashes, HttpOnly session cookie, 12 h idle timeout, throttled after 8 failed tries); user switcher removed. Users: `weiwen` (Super Admin, all branches) and `sg1–6`, `kl1–6`, `bkk1–6`, all with the default password and a reminder to change it. Existing data is migrated on first start (demo users replaced). New Set-up → Users screen (add, rename, deactivate, reset password) and Change password. Branch dashboard: open sales orders, workshop pipeline and work-order lists per stage, no invoiced / revenue / outstanding / technician-hours figures. Uploads need a signed-in user. REQUIREMENTS R-1 changed; DEPLOY-UAT step 7 removes the nginx password | 0.8.0 | ✔ |
+| 15 | 12 Nov 2026 | UAT address unreachable: chanyew.majutech.com.sg kept resetting to another server | The `chanyew` DNS record was repeatedly changed back to an older DigitalOcean server (157.245.194.93), outside this project | UAT moved to https://chanyewleather.majutech.com.sg: new DNS record, nginx server name and Let's Encrypt certificate; DEPLOY-UAT.md updated | 0.7.2 | ✔ |
 | 14 | 4 Nov 2026 | UAT should show only the imported client data, not the invented demo records | The import kept the invented Singapore and Bangkok demo data | `tools/import-access.js` now keeps only the set-up (demo users, branches, glossary, settings) plus the imported records; `--keep-demo` keeps the other branches' invented data. Banner no longer says the data is invented. `docs/DEPLOY-UAT.md` section 11 shows how to load client data on UAT without git | 0.7.2 | ✔ |
 | 13 | 4 Nov 2026 | Load the client's existing (Access) data from 1 Oct 2025 as demo data | Demo used invented records only | `tools/access-export.ps1` exports the legacy Access CRM (read-only) and `tools/import-access.js` loads it into the **local** data: Kuala Lumpur branch from 1 Oct 2025 (250 customers, 1,682 sales orders, 4,489 work orders, 1,242 invoices, 18 technicians), replacing the invented KL demo records. Access has no payment records, so imported invoices are recorded as settled outside the system. Real client data – local only, not in git, not on UAT | 0.7.1 | ✔ |
 | 12 | 4 Nov 2026 | Printed IV, WO and SO should follow Chan Yew's own formats (specimen PDFs supplied 4 Nov 2026) | Printouts used generic placeholder layouts | SO, WO and IV rebuilt on Chan Yew's formats: logo from the specimens, customer-particulars grid, numbered order details (item type – #RO – item – services), totals with currency sign, item status box, SO terms and conditions, company footer, and the invoice's tear-off collection receipt. WO keeps the bilingual repair services and instructions in its order-details area. Group invoice printout moved to the same family. Singapore branch details (reg. no., address, website, SO terms) set from the specimens; new Website field in Set-up → Branches. Demo data reseeded locally | 0.7.0 | ✔ |
@@ -57,18 +69,19 @@ Newest first. Every change request or reported issue gets a row. Status ✔ mean
 
 ## Branches
 
-`main` is kept for the future live environment. `uat` deploys to the UAT server at https://chanyew.majutech.com.sg (see `docs/DEPLOY-UAT.md`).
+`main` is kept for the future live environment. `uat` deploys to the UAT server at https://chanyewleather.majutech.com.sg (see `docs/DEPLOY-UAT.md`).
 
 ## Files
 
 ```
 server/server.js     web server, JSON storage, uploads
 server/workflow.js   domain rules and permissions (server-enforced)
-server/seed.js       demo users and connected demo data; seed-cli.js = npm run seed
+server/auth.js       password hashing, standard user accounts, migration of older data
+server/seed.js       user accounts and connected demo data; seed-cli.js = npm run seed
 public/js/core.js    state, API, field builders, dialogs, routing, F4/F5/F6
 public/js/erp.js     generic ERP master–detail screen and child grid
 public/js/screens.js record screens (customers, SO, WO, invoices, staff, leave, set-up)
-public/js/app.js     dashboard, settings, print page
+public/js/app.js     sign-in, top bar, dashboards, settings, print page
 public/js/print-templates.js  SO / WO / IV / GIV printouts in Chan Yew's own formats
 public/js/guide.js   test guide page for interim user testing (#/guide)
 tools/               access-export.ps1 + import-access.js: load the legacy Access CRM into local data
