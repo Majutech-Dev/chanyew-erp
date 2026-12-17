@@ -45,15 +45,23 @@ function itemCompute(form, w, branchId) {
   const isCancelled = w?.stage === 'Cancelled';
   const sub = isCancelled ? 0 : price || 0, tax = round2(sub * b.taxRate / 100), total = round2(sub + tax);
   if (dep > total + 0.009) warnings.push('Amount paid is more than the total.');
-  return { errors, warnings, services, sys: { calc: services.length ? money(calc) : '—', tax: `${b.taxLabel} ${b.taxRate}% · ${money(tax)}`, total: money(total, b.currency) + (isCancelled ? ' (cancelled – zero)' : ''), outstanding: money(total - dep, b.currency) } };
+  return { errors, warnings, services, sys: { calc: services.length ? money(calc) : '—', tax: taxField(b.taxLabel, b.taxRate, tax), total: money(total, b.currency) + (isCancelled ? ' (cancelled – zero)' : ''), outstanding: money(total - dep, b.currency) } };
 }
-// fills price from the glossary when the price is still empty
+// fills price from the glossary when the price is still empty, and the Chinese workshop instructions from the
+// Chinese name of each ticked service. Only the glossary terms translate: anything typed in the English box is
+// free text and is left alone, because there is no translation service here (see README, 指示 (中文)).
+const svcZh = ids => ids.map(id => S.data.glossary.find(g => g.id === id)?.zh).filter(Boolean).join(' + ');
 function itemAfter(form, branchId) {
   $$('[name=svc]', form).forEach(c => c.addEventListener('change', () => {
-    const p = $('[name=unitPrice]', form); if (!p || p.disabled) return;
-    if (p.value === '' || p.dataset.auto === '1') { p.value = glossaryPriceIn(new FormData(form).getAll('svc'), branch(branchId).currency) || ''; p.dataset.auto = '1'; form.dispatchEvent(new Event('input')); }
+    const ticked = new FormData(form).getAll('svc');
+    const p = $('[name=unitPrice]', form);
+    if (p && !p.disabled && (p.value === '' || p.dataset.auto === '1')) { p.value = glossaryPriceIn(ticked, branch(branchId).currency) || ''; p.dataset.auto = '1'; }
+    const zh = $('[name=instructionsZh]', form);
+    if (zh && !zh.disabled && (zh.value === '' || zh.dataset.auto === '1')) { zh.value = svcZh(ticked); zh.dataset.auto = '1'; }
+    form.dispatchEvent(new Event('input'));
   }));
   $('[name=unitPrice]', form)?.addEventListener('input', e => { if (e.isTrusted) e.target.dataset.auto = '0'; });
+  $('[name=instructionsZh]', form)?.addEventListener('input', e => { if (e.isTrusted) e.target.dataset.auto = '0'; });
 }
 function addItemDialog(so) {
   const c = customer(so.customerId);
@@ -167,14 +175,14 @@ erpScreen({
       const b = branch(isNew ? (fd.branchId || me().branchId || 'SG') : r.branchId); const t = r ? soTotals(r) : { items: 0, sub: 0, tax: 0, total: 0, deposits: 0 };
       const errors = []; if (!cid) errors.push('Customer is required.'); if (!(fd.date || r?.date)) errors.push('Order date is required.');
       return { errors, sys: { ref: r?.ref || '(on save)', branch: `${b.id} – ${b.name}`, status: r?.status || 'Open', createdBy: r?.createdBy || me().name, otype: c ? (c.type === 'Business' ? 'B2B' : 'B2C') : '',
-        phone: c?.phone, term: c?.paymentTerm, cur: b.currency, items: t.items, sub: money(t.sub), tax: `${b.taxLabel} ${r ? r.taxRate : b.taxRate}% · ${money(t.tax)}`, total: money(t.total, b.currency), dep: money(t.deposits) } };
+        phone: c?.phone, term: c?.paymentTerm, cur: b.currency, items: t.items, sub: money(t.sub), tax: taxField(b.taxLabel, r ? r.taxRate : b.taxRate, t.tax), total: money(t.total, b.currency), dep: money(t.deposits) } };
     },
     save: async (fd, r) => { const so = await api('so.save', { ...fd, id: r?.id, customerId: fd.customerId || r?.customerId }); delete ui.soPreset; if (!r) setTimeout(() => addItemDialog(byId('salesOrders', so.id)), 50); return so; },
   },
   renderTab: {
     items: (body, r) => { const t = soTotals(r);
       childGrid(body, { key: 'so-items', rows: woOf(r.id), checkbox: true, onOpen: x => goRec('work-orders', x.id),
-        kpis: kpis([['Items', t.items], ['Open', t.open, t.open ? 'warn' : 'ok'], ['Subtotal', money(t.sub, r.currency)], [`${r.taxLabel} ${r.taxRate}%`, money(t.tax)], ['Total', money(t.total, r.currency)], ['Paid at intake', money(t.deposits)]]),
+        kpis: kpis([['Items', t.items], ['Open', t.open, t.open ? 'warn' : 'ok'], ['Subtotal', money(t.sub, r.currency)], ...taxKpi(r.taxLabel, r.taxRate, t.tax), ['Total', money(t.total, r.currency)], ['Paid at intake', money(t.deposits)]]),
         toolbar: [{ label: '+ Add item', why: r.status === 'Cancelled' ? 'Sales order is cancelled' : '', run: () => addItemDialog(r) },
           { label: '✎ Open work order', needRow: true, run: x => goRec('work-orders', x.id) },
           { label: '🖨 Print checked WOs', needChecked: true, run: (_, ch) => { location.hash = `#/print/wo/${ch.map(x => x.id).join(',')}`; } }],
@@ -195,9 +203,17 @@ function stageDialog(wo, preset) {
       <span id="techF" class="fld-slot">${fld('req', 'Technician', sel('technicianId', techOpts(wo.branchId), wo.technicianId))}</span>${fld('opt', 'Note', inp('note', ''), 'wide')}</div>
       <div class="alert info" id="stageHint"></div>`,
     onReady: form => { $('[data-sys=cur]', form).value = wo.stage;
-      const upd = () => { const s = $('[name=stage]', form).value; $('#techF', form).style.display = s === 'Technician' ? '' : 'none';
-        $('#stageHint', form).textContent = s === 'Pending collection' ? 'A WhatsApp "ready for collection" message is queued to the customer (demo sink – not sent).'
-          : s === 'Complete' ? 'Complete items appear under Billing, ready to invoice when shipped.' : s === 'Technician' ? 'Choose the technician from this branch.' : 'The change is recorded in History.'; };
+      const noTech = techOpts(wo.branchId).length < 2, ok = $('button[type=submit]', form);
+      const upd = () => { const s = $('[name=stage]', form).value, tech = s === 'Technician';
+        $('#techF', form).style.display = tech ? '' : 'none';
+        $$('#techF select', form).forEach(i => { i.disabled = !tech; });
+        const hint = $('#stageHint', form);
+        hint.className = `alert ${tech && noTech ? 'error' : 'info'}`;
+        hint.innerHTML = tech && noTech
+          ? `No technicians in ${esc(branch(wo.branchId).name)} yet, so there is nobody to assign. Add them in <b>Staff</b>: open the person and tick <b>Technician / artisan</b>, or create the record if they are not there.`
+          : s === 'Pending collection' ? 'A WhatsApp "ready for collection" message is queued to the customer (demo sink – not sent).'
+            : s === 'Complete' ? 'Complete items appear under Billing, ready to invoice when shipped.' : tech ? 'Choose the technician from this branch.' : 'The change is recorded in History.';
+        ok.disabled = tech && noTech; };
       $('[name=stage]', form).onchange = upd; upd(); },
     onOk: fd => api('wo.stage', { id: wo.id, ...fd }, { quiet: true }) });
 }
@@ -216,14 +232,16 @@ function bulkStageDialog(rows) {
     onReady: form => {
       const ok = $('button[type=submit]', form);
       const upd = () => { const s = $('[name=stage]', form).value, multi = s === 'Technician' && branches.length > 1, same = rows.filter(w => w.stage === s).length;
+        const noTech = s === 'Technician' && branches.length === 1 && techOpts(branches[0]).length < 2;
         $('#techF', form).style.display = s === 'Technician' ? '' : 'none'; $('#reasonF', form).style.display = s === 'Cancelled' ? '' : 'none';
         $$('#techF select, #reasonF input', form).forEach(i => { i.disabled = i.closest('.fld-slot').style.display === 'none'; });
         const hint = $('#stageHint', form);
-        hint.className = `alert ${multi ? 'error' : s === 'Cancelled' ? 'warn' : 'info'}`;
+        hint.className = `alert ${multi || noTech ? 'error' : s === 'Cancelled' ? 'warn' : 'info'}`;
         hint.innerHTML = multi ? 'One technician belongs to one branch – tick work orders of a single branch to assign a technician.'
+          : noTech ? `No technicians in ${esc(branch(branches[0]).name)} yet, so there is nobody to assign. Add them in <b>Staff</b>: open the person and tick <b>Technician / artisan</b>, or create the record if they are not there.`
           : (s === 'Cancelled' ? 'Each item is closed as a <b>zero-value</b> work order ("return as requested" on the invoice). ' : s === 'Pending collection' ? 'A WhatsApp "ready for collection" message is queued for each customer (demo sink – not sent). ' : s === 'Technician' ? 'All ticked work orders are assigned to this technician. ' : '')
             + (same ? `${same} already at ${esc(s)} – skipped. ` : '') + 'Each change is recorded in its History.';
-        ok.disabled = !!blocked.length || multi || same === rows.length; };
+        ok.disabled = !!blocked.length || multi || noTech || same === rows.length; };
       $('[name=stage]', form).onchange = upd; upd(); },
     onOk: async fd => {
       const r = await api('wo.stageBulk', { ids: rows.map(w => w.id), ...fd }, { quiet: true });
@@ -370,7 +388,7 @@ function newInvoiceDialog(preset) {
     cols: [['WO no.', w => `<span class="mono">${esc(w.ref)}</span>`], ['RO no.', w => esc(w.roNumber)], ['SO no.', w => esc(byId('salesOrders', w.soId)?.ref)], ['Item', w => esc(`${w.brand} ${w.itemType} – ${w.productCode}`)],
       ['Stage', w => badge(w.stage)], ['Completed', w => fmtDate(w.completedAt)], ['Paid at intake', w => money(w.deposit), 'num'], ['Amount', w => w.stage === 'Cancelled' ? '0.00 <small>return as requested</small>' : money(w.unitPrice), 'num']],
     summary: (t, b) => { const sub = round2(t.reduce((a, w) => a + (w.stage === 'Cancelled' ? 0 : w.unitPrice), 0)), tax = round2(sub * b.taxRate / 100), dep = round2(t.reduce((a, w) => a + (w.deposit || 0), 0));
-      return kpis([['Work orders', t.length], ['Subtotal', money(sub, b.currency)], [`${b.taxLabel} ${b.taxRate}%`, money(tax)], ['Total', money(sub + tax, b.currency)], ['Paid at intake', money(dep)], ['Amount due', money(sub + tax - dep, b.currency)]]); },
+      return kpis([['Work orders', t.length], ['Subtotal', money(sub, b.currency)], ...taxKpi(b.taxLabel, b.taxRate, tax), ['Total', money(sub + tax, b.currency)], ['Paid at intake', money(dep)], ['Amount due', money(sub + tax - dep, b.currency)]]); },
     extraFields: c => section('Invoice', fld('req', 'Invoice date', inp('date', S.data.today, 'date')) + fld('req', 'Shipped / collected on', inp('shipDate', S.data.today, 'date'))
       + fld('req', 'Payment term', sel('paymentTerm', Object.keys(S.C.PAYMENT_TERMS), c.paymentTerm)) + sysF('Due date', 'due') + fld('opt', 'Customer PO / ref', inp('customerPo', ''))
       + fld('opt', 'Notes (printed)', txt('notes', ''), 'full')) + '<p class="hint">One invoice (IV) however many work orders are ticked. Work orders on an issued invoice are locked; zero-value lines print as "return as requested".</p>',
@@ -417,7 +435,7 @@ erpScreen({
         + section('Notes', fld('opt', 'Notes (printed on the invoice)', txt('notes', r.notes, !ed), 'full')),
     compute: (form, r) => { const c = customer(r.customerId); const paid = r.payments.reduce((a, p) => a + p.amount, 0);
       return { errors: [], sys: { ref: r.ref, giv: activeGivOf(r)?.ref || '—', status: invStatus(r), branch: branch(r.branchId).name, date: fmtDate(r.date), ship: fmtDate(r.shipDate), term: r.paymentTerm, due: fmtDate(r.dueDate),
-        cust: c?.name, phone: c?.phone, addr: c?.address, cur: r.currency, sub: money(r.subtotal), tax: `${r.taxLabel} ${r.taxRate}% · ${money(r.tax)}`, total: money(r.total, r.currency), dep: money(r.deposits), due2: money(r.amountDue, r.currency), paid: money(paid), bal: money(invBalance(r), r.currency) } }; },
+        cust: c?.name, phone: c?.phone, addr: c?.address, cur: r.currency, sub: money(r.subtotal), tax: taxField(r.taxLabel, r.taxRate, r.tax), total: money(r.total, r.currency), dep: money(r.deposits), due2: money(r.amountDue, r.currency), paid: money(paid), bal: money(invBalance(r), r.currency) } }; },
     save: (fd, r) => api('invoice.save', { ...fd, id: r.id }),
   },
   renderTab: {
@@ -425,7 +443,7 @@ erpScreen({
       toolbar: [{ label: 'Open work order', needRow: true, run: x => goRec('work-orders', x.woId) }],
       cols: [['WO no.', x => refLink('work-orders', x.woId, x.woRef)], ['RO no.', x => esc(x.roNumber)], ['SO no.', x => esc(x.soRef)], ['Description', x => esc(x.description) + (x.zeroReason ? ` <span class="badge gray">${esc(x.zeroReason)}</span>` : ''), 'wrap'],
         ['Paid at intake', x => money(x.deposit), 'num'], ['Amount', x => money(x.amount), 'num']],
-      foot: `<tr><td colspan="6" class="num">Subtotal</td><td class="num">${money(r.subtotal)}</td></tr><tr><td colspan="6" class="num">${r.taxLabel} ${r.taxRate}%</td><td class="num">${money(r.tax)}</td></tr><tr><td colspan="6" class="num"><b>Total ${r.currency}</b></td><td class="num"><b>${money(r.total)}</b></td></tr>` }),
+      foot: `<tr><td colspan="6" class="num">Subtotal</td><td class="num">${money(r.subtotal)}</td></tr>${taxFoot(r.taxLabel, r.taxRate, r.tax, 6)}<tr><td colspan="6" class="num"><b>Total ${r.currency}</b></td><td class="num"><b>${money(r.total)}</b></td></tr>` }),
     payments: (body, r) => { const g = activeGivOf(r); childGrid(body, { key: 'iv-pay', rows: r.payments,
       kpis: kpis([['Amount due', money(r.amountDue, r.currency)], ['Paid', money(r.amountDue - invBalance(r))], ['Balance', money(invBalance(r), r.currency), invBalance(r) > 0 ? (invOverdue(r) ? 'danger' : 'warn') : 'ok'], ['Due', fmtDate(r.dueDate)]]),
       toolbar: [{ label: '+ Record payment', why: r.status === 'Void' ? 'Void' : invBalance(r) <= 0 ? 'Fully paid' : g ? `Part of ${g.ref} – record the payment on the group invoice` : '', run: () => payDialog(r) }],
@@ -616,7 +634,7 @@ erpScreen({
   newWhy: () => 'New branches are added by Majutech (currency and numbering set-up)',
   main: {
     canEdit: () => isSuper() ? '' : 'Only a Super Admin can change branch settings',
-    lockNote: () => 'Tax and address changes apply to new sales orders and invoices only; issued documents keep their original values.',
+    lockNote: () => 'Tax and address changes apply to new sales orders and invoices only; issued documents keep their original values. A tax rate of 0 means the branch does not charge tax: no tax line is shown or printed, while the label stays, so it is one number to turn back on.',
     render: (r, ed) => section('Branch', sysF('Code', 'id') + sysF('Country', 'country') + sysF('Currency', 'cur') + fld('req', 'Branch name', inp('name', r.name, 'text', !ed)) + fld('opt', 'Phone', inp('phone', r.phone, 'text', !ed)) + fld('opt', 'Website (printed)', inp('website', r.website || '', 'text', !ed)))
       + section('Legal & tax', fld('opt', 'Legal entity name', inp('legalName', r.legalName, 'text', !ed), 'span2') + fld('opt', 'Company reg. no.', inp('regNo', r.regNo, 'text', !ed)) + fld('opt', 'Tax reg. no.', inp('taxRegNo', r.taxRegNo, 'text', !ed))
         + fld('req', 'Tax label', inp('taxLabel', r.taxLabel, 'text', !ed)) + fld('req', 'Tax rate %', inp('taxRate', r.taxRate, 'number', !ed, 'step="0.01" min="0" max="30"')) + fld('opt', 'Address', inp('address', r.address, 'text', !ed), 'span2'))

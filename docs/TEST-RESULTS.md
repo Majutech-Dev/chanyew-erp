@@ -73,6 +73,12 @@
 - superadmin: "As …" list in the top bar; switching to kl3 shows kl3's branch dashboard (Kuala Lumpur, no money figures), a "Testing as" note and no password button; "Back to superadmin" returns. weiwen has no switcher.
 - `npm test`: 19 of 19 pass (AT-19 new).
 
+## Browser checks – v0.9.1 GST off, Chinese instructions, empty technician list (17 Dec 2026)
+- Reseeded, signed in as `sg1`. WO26000016 (Singapore): **Tax** reads "Not charged", Total equals the price excl. tax (SGD 229.00) and Outstanding matches. `S.data.branches` SG: rate 0, label still GST.
+- Same work order in Edit: 指示 (中文) was empty; ticking two more glossary services filled it with `全面补色 + 局部补色 + 车线修补 + 内里清洁`, and Instructions (English) was left exactly as typed. Price auto-filled as before.
+- Technician list empty (Singapore staff hidden in the page to reproduce UAT, where the Access import left no Singapore staff): **Set stage… → Technician** turns the hint red – "No technicians in Singapore HQ yet … Add them in Staff: open the person and tick Technician / artisan" – and **Update stage** is disabled. The ⏱ Log time button already read "No technicians in this branch".
+- `npm test`: 23 of 23 pass (AT-23 new; AT-05 and AT-17 re-stated for Singapore without GST).
+
 ## Known limits
 - No real WhatsApp / Xero / Sage connections (DEFERRED D-02…D-04). Sign-in is username / password only, with a shared default password until each user changes theirs (W-20).
 - The Sage CRM import has not been run on the client's real exports – they have not arrived (D-06). How much history to load is open (D-17).- Malaysia and Thailand printouts use the Singapore format with placeholder company details until those are supplied (D-07).

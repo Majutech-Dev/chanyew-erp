@@ -175,12 +175,11 @@ the **default** says — none of those is wrong, but some are guesses.
    *Default: testing starts on invented records and the real data loads later — a better order
    anyway, since testers learn the system on data nobody minds them breaking.*
 
-2. **Is Chan Yew Singapore registered for GST?** Sage shows the same figure before and after
-   GST, which is what we would expect if GST is not charged — but also what we would see if the
-   report simply repeats a column, and we do not want to guess this on invoices.
-   *Default: imported invoices at 0%, new invoices at the branch rate of 9%. A "no" means we
-   must also set the Singapore branch rate to 0%, or every new invoice quietly adds 9% while
-   the imported ones correctly show none.*
+2. ~~**Is Chan Yew Singapore registered for GST?**~~ **Answered 15 Dec 2026:** not yet — "can you
+   not activate the GST yet? For future we may need". Singapore is set to 0% from v0.9.1 and no
+   tax line is shown or printed; the GST label stays on the branch, so it is one number in
+   Set-up → Branches when Chan Yew registers. Still needed then: the **GST registration number**
+   for the printed tax invoice.
 
 3. **Are customer payments recorded in Sage CRM** — date, amount, method — or do they live only
    in the accounting system?

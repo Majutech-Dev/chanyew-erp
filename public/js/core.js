@@ -61,6 +61,12 @@ const scoped = list => S.data[list].filter(inScope);
 const branchOpts = (all = false) => [...(all ? [['', 'All branches']] : []), ...S.data.branches.filter(b => isSuper() || b.id === me().branchId).map(b => [b.id, `${b.id} – ${b.name}`])];
 const custOpts = (blank = true) => [...(blank ? [['', '— select —']] : []), ...S.data.customers.filter(c => c.status === 'Active').sort((a, b) => a.name.localeCompare(b.name)).map(c => [c.id, `${c.name} (${c.code})`])];
 const techOpts = branchId => [['', '— select technician —'], ...S.data.staff.filter(s => s.isTechnician && s.status === 'Active' && s.branchId === branchId).map(s => [s.id, s.name + (s.nameZh ? ' ' + s.nameZh : '')])];
+// A branch whose rate is 0 does not charge tax, so no tax line is shown or printed anywhere. The label and the
+// rate stay on the branch record, so turning it back on is one number in Set-up -> Branches (Chan Yew SG, Dec 2026).
+const chargesTax = rate => Number(rate) > 0;
+const taxField = (label, rate, amt) => (chargesTax(rate) ? label + ' ' + rate + '% · ' + money(amt) : 'Not charged');
+const taxKpi = (label, rate, amt) => (chargesTax(rate) ? [[label + ' ' + rate + '%', money(amt)]] : []);
+const taxFoot = (label, rate, amt, span) => (chargesTax(rate) ? '<tr><td colspan="' + span + '" class="num">' + label + ' ' + rate + '%</td><td class="num">' + money(amt) + '</td></tr>' : '');
 const toSgd = (amt, cur) => (Number(amt) || 0) * (S.data.settings.fxToSgd[cur] || 1);
 const invBalance = inv => round2(inv.amountDue - inv.payments.reduce((a, p) => a + p.amount, 0));
 const invOverdue = inv => !['Paid', 'Void'].includes(inv.status) && inv.dueDate < S.data.today;

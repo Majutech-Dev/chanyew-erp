@@ -87,8 +87,8 @@ test('AT-05 One invoice (always a single IV) bills completed work orders from di
   assert.equal(inv.kind, 'IV');
   assert.match(inv.ref, /^IV-SG-/);
   assert.equal(inv.subtotal, 400);
-  assert.equal(inv.tax, 36);                 // SG GST 9%
-  assert.equal(inv.total, 436);
+  assert.equal(inv.tax, 0);                  // Singapore does not charge GST: branch rate 0 (AT-23 turns it back on)
+  assert.equal(inv.total, 400);
   assert.equal(inv.lines.find(l => l.woId === c.id).amount, 0);
   assert.match(inv.lines.find(l => l.woId === c.id).zeroReason, /Return as requested/);
   for (const w of [a, b, c]) assert.equal(w.invoiceId, inv.id);
@@ -319,7 +319,7 @@ test('AT-17 Group invoice: groups unpaid invoices of one customer; its payment p
   assert.throws(() => run(db, SG, 'invoice.pay', { id: i1.id, amount: 1, date: today(), method: 'Cash' }), /group invoice/);
   assert.throws(() => run(db, SG, 'giv.pay', { id: g.id, amount: 1000, date: today(), method: 'Cash' }), /more than the balance/);
   // part payment goes to the earliest invoice first, then the full balance settles both
-  run(db, SG, 'giv.pay', { id: g.id, amount: 109, date: today(), method: 'Bank transfer', reference: 'TT-1' });
+  run(db, SG, 'giv.pay', { id: g.id, amount: 100, date: today(), method: 'Bank transfer', reference: 'TT-1' });
   assert.deepEqual([i1.status, i2.status, g.status], ['Paid', 'Issued', 'Partially paid']);
   run(db, SG, 'giv.pay', { id: g.id, amount: i2.amountDue, date: today(), method: 'Bank transfer' });
   assert.deepEqual([i1.status, i2.status, g.status], ['Paid', 'Paid', 'Paid']);
@@ -475,3 +475,24 @@ test('AT-22 Sage CRM invoices honour status and balance from the lines report; R
   assert.equal(c.roSeq, 42);                                              // continues from the imported RO 0042
   const so = run(db, SG, 'so.save', { branchId: 'SG', customerId: c.id, date: today() });
   assert.equal(run(db, SG, 'so.addLine', { soId: so.id, ...line() }).roNumber, '043');});
+
+test('AT-23 Singapore charges no GST until the branch rate is set; issued documents keep the rate they were raised at', () => {
+  const { db, SUPER, SG } = fresh();
+  const sg = db.branches.find(b => b.id === 'SG');
+  assert.equal(sg.taxRate, 0);                              // Chan Yew Singapore is not charging GST (15 Dec 2026)
+  assert.equal(sg.taxLabel, 'GST');                         // the label stays, so it is one number to turn back on
+
+  const so1 = newSo(db, SG, 'Luxe Again', 'SG');
+  const w1 = run(db, SG, 'so.addLine', { soId: so1.id, ...line({ unitPrice: 200 }) }); completeWo(db, SG, w1);
+  const iv1 = run(db, SG, 'invoice.create', { woIds: [w1.id], shipDate: today(), date: today() });
+  assert.deepEqual([iv1.taxRate, iv1.tax, iv1.total], [0, 0, 200]);
+
+  run(db, SUPER, 'branch.save', { ...sg, taxRate: 9 });     // registered for GST later
+  assert.equal(db.branches.find(b => b.id === 'SG').taxRate, 9);
+
+  const so2 = newSo(db, SG, 'Luxe Again', 'SG');
+  const w2 = run(db, SG, 'so.addLine', { soId: so2.id, ...line({ unitPrice: 200 }) }); completeWo(db, SG, w2);
+  const iv2 = run(db, SG, 'invoice.create', { woIds: [w2.id], shipDate: today(), date: today() });
+  assert.deepEqual([iv2.taxRate, iv2.tax, iv2.total], [9, 18, 218]);   // new documents pick the rate up
+  assert.deepEqual([iv1.taxRate, iv1.tax, iv1.total], [0, 0, 200]);    // the issued one is untouched
+});

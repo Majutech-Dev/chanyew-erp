@@ -1,6 +1,6 @@
 {
   "name": "chanyew-erp",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "private": true,
   "description": "Chan Yew Leathers – repair job, work order, invoicing, multi-branch and HR system ",
   "scripts": {
