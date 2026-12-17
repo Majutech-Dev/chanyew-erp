@@ -5,9 +5,11 @@ Sources: `Requirements.docx` (30 Oct 2026, primary). Other client documents (mee
 ## 1. Requirements
 
 ### R-1 Users and branches
-- R-1.1 Roles: **Super Admin** (all branches, dashboard, approvals, set-up), **Ops** (own branch only), **Technician** (placeholder: picked from a staff list, no login). – AT-10, AT-15
+- R-1.1 Roles: **Super Admin** (all branches, dashboard, approvals, set-up, user accounts), **Branch user** (Ops – own branch only), **Technician** (placeholder: picked from a staff list, no login). – AT-10, AT-15
+- R-1.4 Users sign in with a username and password; there is no site-wide password. Main admin: Chan Wei Wen (`weiwen`, Super Admin, all branches). Six branch users per branch (`sg1–6`, `kl1–6`, `bkk1–6`) and one Branch admin per branch (`sgadmin`, `kladmin`, `bkkadmin`). A Super Admin testing account (`superadmin`) can switch to any user. Each account starts with its initial password (set per account on the server, otherwise the default) and is reminded to change it; the Super Admin adds, renames, deactivates users and resets passwords. *Added 14 Dec 2026 – client request; branch admins and testing account added the same day.* – AT-15, AT-18, AT-19
+- R-1.5 Branch users' dashboard shows only their branch's sales orders, work orders and the stage each item is at. Aggregate money figures (invoiced, revenue, outstanding, overdue, amounts ready to invoice) and reports (technician hours) are for the Super Admin (all branches) and the Branch admin (own branch only). Amounts on each SO / WO / invoice stay visible to branch users. *Added 14 Dec 2026 – client request.* – AT-19
 - R-1.2 Branches: Singapore (SGD, GST 9%), Kuala Lumpur (MYR, SST 8%), Bangkok (THB, VAT 7%). Each branch sees only its own sales orders, work orders, invoices, staff and leave. – AT-08, AT-10
-- R-1.3 Management sees a consolidated view of jobs, workload and revenue in SGD.
+- R-1.3 Management (Super Admin) sees a consolidated view of jobs, workload and revenue in SGD.
 
 ### R-2 Customers
 - R-2.1 Customer type Individual (B2C) or Business (B2B); payment term Upfront, 30 days or 45 days. – AT-14

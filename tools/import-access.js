@@ -1,11 +1,11 @@
 'use strict';
 // Loads a legacy Access export (tools/access-export.ps1) into the data folder for one branch.
 //   node tools/import-access.js <access-export.json> [branchId=MY] [--keep-demo]
-// Starts from the normal set-up (demo users, branches, glossary, settings) with no invented business records, then
+// Starts from the normal set-up (user accounts, branches, glossary, settings) with no invented business records, then
 // adds the imported ones. --keep-demo keeps the invented records of the other branches.
 // Records are written directly (not through the actions) because legacy data breaks some of today's rules
 // (e.g. repeated RO numbers); every imported record says so in its History. Stop the server first.
-// The result holds real client data: it stays in data/ (not in git) and must not go to UAT without a site password.
+// The result holds real client data: it stays in data/ (not in git). User accounts are reset to the default password.
 const fs = require('fs');
 const path = require('path');
 const { buildSeed } = require('../server/seed');

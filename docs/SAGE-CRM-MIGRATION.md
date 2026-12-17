@@ -68,7 +68,7 @@ Sage CRM column (as seen on screen) → Chan Yew ERP field.
 | Created Date | Invoice date and shipping date | |
 | Work Order No | Invoice lines | The work orders are locked as invoiced |
 | Total Amount / Total Amount After GST | Check only, and tax rate | Tax is set only where Sage's after-GST total is higher (Q-1). The import reports invoices whose Sage total differs from the sum of their work orders |
-| Status | Void when it says void / cancelled | Read from the invoice list, and from the invoice-with-work-orders report **unless that file also has a *Stage* column** – there "Status" is the work order's own and must not void the invoice (W-20) |
+| Status | Void when it says void / cancelled | Read from the invoice list, and from the invoice-with-work-orders report **unless that file also has a *Stage* column** – there "Status" is the work order's own and must not void the invoice (W-23) |
 | Balance / Outstanding | Payment = amount due – balance | Read from the invoice list and from the lines report, which repeats it on every line. Without a balance column anywhere, invoices are recorded as **settled outside the system**, as for KL (Q-2) |
 | Remarks | Notes | |
 

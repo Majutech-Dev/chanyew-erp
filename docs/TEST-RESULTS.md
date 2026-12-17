@@ -61,9 +61,20 @@
 - SO00004101 opened: created by "Import (Sage CRM)", customer ref OLB-7781 from the B2B number, read-only until F5. **+ Add item** with the RO left blank produced **RO 044**, continuing past the imported 0042 and 0043 instead of restarting at 001 (the v0.8.1 fix). The test item was removed by re-running the import, which replaces the Singapore records.
 - No script errors in the console.
 
+## Browser checks – v0.8.0 sign-in and branch dashboards (14 Dec 2026)
+- Local data (imported Kuala Lumpur records): first start replaced the 4 demo users with 19 accounts. Opening the site shows the sign-in screen; kl1 / default password signs in.
+- kl1 dashboard: 67 open sales orders (10 shown, each with its stages and own total), workshop pipeline, work-order lists for Logged in, Checking, Order SP and Technician; no invoiced, revenue, outstanding, overdue or technician-hours figures. Default-password note shown; Change password removed it and kept the session. Set-up → Users is empty for kl1.
+- weiwen: Users screen lists 19 accounts with password state; Reset password on kl1 set it back to Default. Group overview with revenue and technician workload unchanged. Sign out returns to the sign-in screen. No script errors.
+- `npm test`: 18 of 18 pass (AT-15 rewritten for sign-in, AT-18 new).
+
+## Browser checks – v0.9.0 branch admins and testing account (14 Dec 2026)
+- First start with the local `.env` added sgadmin, kladmin, bkkadmin and superadmin to the local data and moved weiwen to its `.env` password. Sign-in: weiwen with the old default refused, with its `.env` password accepted; the three branch admins accepted with theirs, kladmin with the default refused; superadmin and sg1 accepted with the default.
+- kladmin: "Kuala Lumpur overview" with invoiced, outstanding, overdue, revenue and technician workload for Kuala Lumpur only.
+- superadmin: "As …" list in the top bar; switching to kl3 shows kl3's branch dashboard (Kuala Lumpur, no money figures), a "Testing as" note and no password button; "Back to superadmin" returns. weiwen has no switcher.
+- `npm test`: 19 of 19 pass (AT-19 new).
+
 ## Known limits
-- Demo mode only: no sign-in, no real WhatsApp / Xero / Sage connections (DEFERRED D-01…D-04).
-- The Sage CRM import has not been run on the client's real exports – they have not arrived (D-06). How much history to load is open (D-17).
-- Malaysia and Thailand printouts use the Singapore format with placeholder company details until those are supplied (D-07).
+- No real WhatsApp / Xero / Sage connections (DEFERRED D-02…D-04). Sign-in is username / password only, with a shared default password until each user changes theirs (W-20).
+- The Sage CRM import has not been run on the client's real exports – they have not arrived (D-06). How much history to load is open (D-17).- Malaysia and Thailand printouts use the Singapore format with placeholder company details until those are supplied (D-07).
 - Data is a single JSON file. That is fine for the demo, but a database is needed before migrating about 22k historic records (D-06).
 - Leave does not deduct public holidays (W-14).

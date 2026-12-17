@@ -1,6 +1,7 @@
 'use strict';
 // Connected demo data. All people, companies, phone numbers and amounts are invented.
 const { runAction, today, addDays, CLOSED_STAGES } = require('./workflow');
+const { standardUsers } = require('./auth');
 
 function emptyDb() {
   return {
@@ -17,12 +18,7 @@ function emptyDb() {
         address: 'Bangkok – address to be provided', phone: '+66 2-000-0000', website: 'chanyewleathers.com', currency: 'THB', taxLabel: 'VAT', taxRate: 7,
         bankInfo: 'Bank transfer / PromptPay – details to be provided', invoiceTerms: 'Standard terms to be provided by Chan Yew.', history: [] },
     ],
-    users: [
-      { id: 'U1', name: 'Grace Lim', role: 'super', branchId: '', title: 'Super Admin (all branches)' },
-      { id: 'U2', name: 'Daniel Tan', role: 'ops', branchId: 'SG', title: 'Ops – Singapore' },
-      { id: 'U3', name: 'Nurul Aina', role: 'ops', branchId: 'MY', title: 'Ops – Kuala Lumpur' },
-      { id: 'U4', name: 'Pim Srisuk', role: 'ops', branchId: 'TH', title: 'Ops – Bangkok' },
-    ],
+    users: standardUsers(),
     glossary: [], customers: [], staff: [], leaves: [], salesOrders: [], workOrders: [], invoices: [], groupInvoices: [],
   };
 }

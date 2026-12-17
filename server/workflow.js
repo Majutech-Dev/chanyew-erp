@@ -17,7 +17,8 @@ const PAYMENT_TERMS = { 'Upfront': 0, '30 days': 30, '45 days': 45 };
 const CUSTOMER_TYPES = ['Individual', 'Business'];
 const LEAVE_TYPES = ['Annual', 'Medical', 'Compassionate', 'Unpaid'];
 const PAY_METHODS = ['Bank transfer', 'PayNow / DuitNow / PromptPay', 'Cash', 'Card', 'Cheque'];
-const ROLES = { super: 'Super Admin', ops: 'Ops' };
+const ROLES = { super: 'Super Admin', manager: 'Branch admin', ops: 'Branch user' };
+const { hashPassword, verifyPassword, setDefaultPassword, publicUser, DEFAULT_PASSWORD } = require('./auth');
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
 const fail = (msg, status = 400) => { throw new HttpError(status, msg); };
@@ -599,6 +600,48 @@ const actions = {
     if (ch.length) hist(rec, user, 'Edited: ' + ch.join(', ')); return rec;
   },
 
+  // ----- user accounts: the main admin manages them; everyone changes their own password -----
+  'user.save'(db, user, p) {
+    needSuper(user, 'manage user accounts');
+    const u = { name: str(p.name), username: str(p.username).toLowerCase(), role: str(p.role), branchId: str(p.branchId), title: str(p.title), status: str(p.status) || 'Active' };
+    if (!u.name) fail('Name is required.');
+    if (!/^[a-z0-9._-]{2,30}$/.test(u.username)) fail('Username must be 2–30 characters: letters, numbers, dot, dash or underscore.');
+    if (db.users.some(x => x.username === u.username && x.id !== p.id)) fail(`Username ${u.username} is already used.`);
+    if (!ROLES[u.role]) fail('Choose a role.');
+    if (u.role === 'super') u.branchId = ''; else branchOf(db, u.branchId);
+    if (!['Active', 'Inactive'].includes(u.status)) fail('Status must be Active or Inactive.');
+    if (p.id === user.id && (u.role !== 'super' || u.status !== 'Active')) fail('You cannot remove your own Super Admin access.');
+    if (u.role !== 'super' && db.users.some(x => x.id === p.id && x.role === 'super') && db.users.filter(x => x.role === 'super' && x.status === 'Active').length < 2) fail('Keep at least one active Super Admin.');
+    if (!p.id) {
+      const rec = { id: newId(db, 'USR'), ...u, history: [] };
+      setDefaultPassword(rec); hist(rec, user, 'Created with the default password');
+      db.users.push(rec); audit(db, user, 'User created', rec.username, `${ROLES[rec.role]}${rec.branchId ? ' ' + rec.branchId : ''}`);
+      return publicUser(rec);
+    }
+    const rec = find(db.users, p.id, 'User');
+    const before = { ...rec }; Object.assign(rec, u);
+    const ch = changedFields(before, rec, { name: 'Name', username: 'Username', role: 'Role', branchId: 'Branch', title: 'Title', status: 'Status' });
+    if (ch.length) { hist(rec, user, 'Edited: ' + ch.join(', ')); audit(db, user, 'User edited', rec.username, ch.join(', ')); }
+    if (before.status !== rec.status || before.role !== rec.role || before.branchId !== rec.branchId) rec.pwAt = nowIso();   // signs them out
+    return publicUser(rec);
+  },
+  'user.resetPassword'(db, user, p) {
+    needSuper(user, 'reset passwords');
+    const rec = find(db.users, p.id, 'User');
+    setDefaultPassword(rec); hist(rec, user, 'Password reset to the initial password');
+    audit(db, user, 'Password reset', rec.username); return publicUser(rec);
+  },
+  'user.changePassword'(db, user, p) {
+    if (!verifyPassword(str(p.current), user.passwordHash)) fail('The current password is not correct.');
+    const pw = String(p.password || '');
+    if (pw.length < 8) fail('The new password must have at least 8 characters.');
+    if (pw === DEFAULT_PASSWORD || pw.toLowerCase() === user.username) fail('Choose a password other than the default or your username.');
+    if (pw !== String(p.confirm || '')) fail('The new passwords do not match.');
+    user.passwordHash = hashPassword(pw); user.pwDefault = false; user.pwAt = nowIso();
+    hist(user, user, 'Password changed'); audit(db, user, 'Password changed', user.username);
+    return publicUser(user);
+  },
+
   'settings.save'(db, user, p) {
     needSuper(user, 'change settings');
     const fx = {}; for (const cur of ['MYR', 'THB']) { const v = num(p['fx_' + cur]); if (!(v > 0)) fail(`Enter the ${cur} → SGD rate.`); fx[cur] = v; }
@@ -609,16 +652,17 @@ const actions = {
 };
 
 function runAction(db, user, name, payload) {
-  if (!user) fail('Choose a demo user first.', 401);
+  if (!user) fail('Please sign in.', 401);
   const fn = actions[name]; if (!fn) fail('Unknown action: ' + name, 404);
   return fn(db, user, payload || {});
 }
 
-// What the chosen user may see: Super Admin sees every branch; Ops only their own.
+// What the signed-in user may see: the main admin sees every branch and all user accounts; branch users only their
+// own branch and themselves. Password hashes never leave the server.
 function stateFor(db, user) {
   const scoped = list => list.filter(r => canSeeBranch(user, r.branchId));
   return {
-    me: user, users: db.users, branches: db.branches, settings: db.settings, glossary: db.glossary, customers: db.customers,
+    me: publicUser(user), users: user.role === 'super' ? db.users.map(publicUser) : [publicUser(user)], branches: db.branches, settings: db.settings, glossary: db.glossary, customers: db.customers,
     staff: scoped(db.staff), leaves: scoped(db.leaves), salesOrders: scoped(db.salesOrders), workOrders: scoped(db.workOrders),
     invoices: scoped(db.invoices), groupInvoices: scoped(db.groupInvoices || []), outbox: scoped(db.outbox).slice(-200),
     audit: user.role === 'super' ? db.audit.slice(-300) : [],

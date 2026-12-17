@@ -2,7 +2,58 @@
 // App shell, dashboard, settings and printable documents.
 
 // ---------- Dashboard ----------
-VIEWS[''] = el => {
+// Branch users see their branch's sales orders and work orders by stage. Money summaries (invoiced, revenue,
+// outstanding, amounts ready to invoice) and the technician-hours report are for the Super Admin (all branches)
+// and the Branch admin (their own branch – the data they receive is already limited to it).
+VIEWS[''] = el => isSuper() || me().role === 'manager' ? superDashboard(el) : branchDashboard(el);
+
+const DASH_ROWS = 10;
+function branchDashboard(el) {
+  const C = S.C, T = S.data.today, b = branch(me().branchId);
+  const wos = scoped('workOrders'), open = wos.filter(w => !C.CLOSED_STAGES.includes(w.stage));
+  const late = open.filter(w => w.estDate < T), follow = wos.filter(followUpDue), bill = wos.filter(w => C.CLOSED_STAGES.includes(w.stage) && !w.invoiceId);
+  const sos = scoped('salesOrders').filter(s => s.status === 'Open').sort((a, x) => x.date.localeCompare(a.date) || x.ref.localeCompare(a.ref));
+  const go = (route, filter) => { (ui[route] ||= { selected: null, tab: 'main', edit: null, filter: {} }).filter = filter; location.hash = '#/' + route; };
+  window.__go = go;
+  window.__newIv = (customerId, branchId) => { location.hash = '#/invoices'; setTimeout(() => newInvoiceDialog({ customerId, branchId }), 30); };
+  const more = (n, js) => n > DASH_ROWS ? `<p class="hint"><a href="javascript:${js}">View all ${n} →</a></p>` : '';
+  const head = (title, shown, n) => `<h2>${esc(title)}<span class="cnt">${n > shown ? `${shown} of ${n}` : n}</span></h2>`;
+  const stagePanel = stage => {
+    const list = open.filter(w => w.stage === stage).sort((a, x) => (a.estDate || '').localeCompare(x.estDate || '') || a.ref.localeCompare(x.ref));
+    if (!list.length) return '';
+    const rows = list.slice(0, DASH_ROWS);
+    return `<section class="panel wide dash-stage">${head(`Work orders – ${stage}`, rows.length, list.length)}<div class="grid-wrap"><table class="grid"><thead><tr>
+        <th>WO no.</th><th>Logged</th><th>Order details</th><th>Customer</th><th>Technician</th><th>Product</th><th>Brand</th><th>RO no.</th><th>Location</th><th>Est.</th></tr></thead><tbody>
+      ${rows.map(w => `<tr><td>${refLink('work-orders', w.id, w.ref)}</td><td>${fmtDate(w.createdAt)}</td><td class="wrap">${esc([w.itemType, w.description].filter(Boolean).join(' – '))}</td>
+        <td>${custLink(w.customerId)}</td><td>${esc(staffName(w.technicianId))}</td><td>${esc(w.productCode)}</td><td>${esc(w.brand)}</td><td>${esc(w.roNumber)}</td><td>${esc(w.location)}</td>
+        <td class="${w.estDate < T ? 'late' : ''}">${fmtDate(w.estDate)}</td></tr>`).join('')}</tbody></table></div>${more(list.length, `__go('work-orders',{stage:'${stage}'})`)}</section>`;
+  };
+  const soRows = sos.slice(0, DASH_ROWS);
+  el.innerHTML = `<div class="dash">
+    <div class="dash-head"><h1>${esc(b?.name || '')}</h1><span class="muted">${fmtDate(T)}</span></div>
+    <div class="kpis big">
+      <a class="kpi" href="javascript:__go('sales-orders',{status:'Open'})"><span>Open sales orders</span><b>${sos.length}</b></a>
+      <a class="kpi" href="javascript:__go('work-orders',{flag:'open'})"><span>Open work orders</span><b>${open.length}</b></a>
+      <a class="kpi ${late.length ? 'danger' : 'ok'}" href="javascript:__go('work-orders',{flag:'late'})"><span>Past est. date</span><b>${late.length}</b></a>
+      <a class="kpi ${follow.length ? 'warn' : 'ok'}" href="javascript:__go('work-orders',{flag:'follow'})"><span>Follow-up due (${S.data.settings.followUpDays}+ days)</span><b>${follow.length}</b></a>
+      <a class="kpi info" href="javascript:__go('work-orders',{flag:'bill'})"><span>Ready to invoice</span><b>${bill.length}</b></a>
+    </div>
+    <div class="dash-grid">
+      <section class="panel wide">${head('Open sales orders', soRows.length, sos.length)}${sos.length ? `<div class="grid-wrap"><table class="grid"><thead><tr><th>SO no.</th><th>Customer</th><th>Cust. ref</th><th>Date</th><th class="num">Items</th><th class="num">Done</th><th>Stages</th><th class="num">Total</th><th>Created by</th></tr></thead><tbody>
+        ${soRows.map(so => { const w = woOf(so.id); const st = Object.entries(w.reduce((g, x) => (g[x.stage] = (g[x.stage] || 0) + 1, g), {}));
+          return `<tr><td>${refLink('sales-orders', so.id, so.ref)}</td><td>${custLink(so.customerId)}</td><td>${esc(so.customerRef)}</td><td>${fmtDate(so.date)}</td><td class="num">${w.length}</td><td class="num">${soProgress(so)}</td>
+            <td class="wrap">${st.map(([k, n]) => badge(n > 1 ? `${k} ×${n}` : k, STAGE_TONE[k])).join(' ')}</td><td class="num">${money(soTotals(so).total, so.currency)}</td><td>${esc(so.createdBy || '')}</td></tr>`; }).join('')}</tbody></table></div>${more(sos.length, "__go('sales-orders',{status:'Open'})")}`
+        : '<p class="empty">No open sales orders.</p>'}</section>
+      <section class="panel wide"><h2>Workshop pipeline</h2><div class="grid-wrap"><table class="grid"><thead><tr>${C.STAGES.filter(s => !C.CLOSED_STAGES.includes(s)).map(s => `<th class="num">${esc(s)}</th>`).join('')}<th class="num">Open</th></tr></thead><tbody><tr>
+        ${C.STAGES.filter(s => !C.CLOSED_STAGES.includes(s)).map(s => { const n = open.filter(w => w.stage === s).length; return `<td class="num">${n ? `<a href="javascript:__go('work-orders',{stage:'${s}'})">${n}</a>` : '<span class="muted">·</span>'}</td>`; }).join('')}
+        <td class="num"><b>${open.length}</b></td></tr></tbody></table></div></section>
+      ${follow.length ? `<section class="panel wide"><h2>Follow-up due</h2><div class="grid-wrap"><table class="grid"><thead><tr><th>WO no.</th><th>Customer</th><th>Stage</th><th class="num">Days</th></tr></thead><tbody>
+        ${follow.map(w => `<tr><td>${refLink('work-orders', w.id, w.ref)}</td><td>${custLink(w.customerId)}</td><td>${badge(w.stage)}</td><td class="num">${daysBetween(w.lastContactAt.slice(0, 10), T)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
+      ${C.STAGES.filter(s => !C.CLOSED_STAGES.includes(s)).map(stagePanel).join('')}
+    </div></div>`;
+}
+
+function superDashboard(el) {
   const C = S.C, T = S.data.today, y = Number(T.slice(0, 4)), month = T.slice(0, 7);
   const wos = scoped('workOrders'), invs = scoped('invoices').filter(i => i.status !== 'Void');
   const open = wos.filter(w => !C.CLOSED_STAGES.includes(w.stage));
@@ -53,13 +104,13 @@ VIEWS[''] = el => {
         ${pendLeave.map(l => `<tr><td>${refLink('leave', l.id, l.ref)}</td><td>${esc(staffName(l.staffId))}</td><td>${fmtDate(l.from)} – ${fmtDate(l.to)}</td><td class="num">${l.days}</td></tr>`).join('')}</tbody></table></div>`
         : '<p class="empty">No pending applications.</p>'}</section>
     </div></div>`;
-};
+}
 
 // ---------- Settings: rates, follow-up, WhatsApp demo sink, audit ----------
 VIEWS.settings = el => {
   const s = S.data.settings, ed = isSuper();
   el.innerHTML = `<div class="erp"><div class="erp-head"><div class="erp-toolbar">${ed ? '<button class="btn primary" id="sv">💾 Save settings</button>' : '<span class="muted">Only a Super Admin can change settings.</span>'}</div>
-      <div class="erp-tabs"><button class="on">Settings</button><button data-go="branches">Branches</button><button data-go="glossary">Repair glossary</button><span class="erp-tabs-meta"><b>Set-up</b></span></div></div><div class="erp-body">
+      <div class="erp-tabs"><button class="on">Settings</button><button data-go="branches">Branches</button><button data-go="glossary">Repair glossary</button>${ed ? '<button data-go="users">Users</button>' : ''}<span class="erp-tabs-meta"><b>Set-up</b></span></div></div><div class="erp-body">
     <form id="sf">${section('Currency (indicative group consolidation)', sysF('SGD', 'sgd') + fld('req', '1 MYR = SGD', inp('fx_MYR', s.fxToSgd.MYR, 'number', !ed, 'step="0.0001"')) + fld('req', '1 THB = SGD', inp('fx_THB', s.fxToSgd.THB, 'number', !ed, 'step="0.0001"')))}
       ${section('Collection follow-up', fld('req', 'Follow up after (days)', inp('followUpDays', s.followUpDays, 'number', !ed, 'min="1" max="60"')) + sysF('Applies to', 'ap', 'span2'))}</form>
     <section class="form-section"><div class="head"><h3>WhatsApp outbox – demo sink (nothing is sent)</h3></div><div class="body"><div class="grid-wrap tall"><table class="grid"><thead><tr><th>When</th><th>Br.</th><th>WO no.</th><th>To</th><th>Type</th><th>Message</th><th>Status</th></tr></thead><tbody>
@@ -136,25 +187,77 @@ VIEWS.print = (el, type, ids) => {
 
 // ---------- Shell ----------
 function renderTop() {
-  const d = S.data;
+  const u = me(), sw = S.data.switcher;
+  document.body.classList.remove('signed-out');
   $('#top').innerHTML = `<a class="brand" href="#/" title="Chan Yew ERP">${MONOGRAM}<span class="brand-words"><span class="brand-name">Chan Yew</span><span class="brand-sub">Operations</span></span></a>
     <nav class="nav">${[['', 'Dashboard'], ['customers', 'Customers'], ['sales-orders', 'Sales Orders'], ['work-orders', 'Work Orders'], ['invoices', 'Invoices'], ['group-invoices', 'Group Invoices'], ['staff', 'Staff'], ['leave', 'Leave']]
       .map(([r, l]) => `<a href="#/${r}">${l}</a>`).join('')}<a href="#/settings" class="minor">Set-up</a><a href="#/guide" class="minor">Test guide</a></nav>
     <span class="grow"></span>
-    ${me().role === 'super' ? `<select id="scope" title="Branch view">${branchOpts(true).map(([v, l]) => `<option value="${v}" ${S.scope === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : `<span class="pill">${esc(branch(me().branchId).name)}</span>`}
-    <label class="who" title="Local demo mode – not authentication">As <select id="user">${d.users.map(u => `<option value="${u.id}" ${u.id === S.userId ? 'selected' : ''}>${esc(u.name)} · ${u.role === "super" ? "Super Admin" : "Ops " + u.branchId}</option>`).join('')}</select></label>
+    ${isSuper() ? `<select id="scope" title="Branch view">${branchOpts(true).map(([v, l]) => `<option value="${v}" ${S.scope === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : `<span class="pill">${esc(branch(u.branchId).name)}</span>`}
+    ${sw ? `<label class="who" title="Testing account: act as any user">As <select id="switch">${sw.users.map(x => `<option value="${x.id}" ${x.id === u.id ? 'selected' : ''}>${esc(x.username)} · ${esc(x.name)} · ${esc(S.C.ROLES[x.role])}${x.branchId ? ' ' + x.branchId : ''}</option>`).join('')}</select></label>`
+      : `<span class="who" title="${esc(u.username)} · ${esc(S.C.ROLES[u.role])}">👤 <b>${esc(u.name)}</b></span>`}
+    ${sw?.switched ? '' : '<button class="btn sm" id="pw" title="Change your password">🔑</button>'}<button class="btn sm" id="logout">Sign out</button>
     <button class="btn icon" id="theme" title="Light / dark">◐</button>`;
-  $('#user').onchange = async e => { S.userId = e.target.value; localSet('cy.user', S.userId); S.scope = ''; localSet('cy.scope', ''); for (const k in ui) delete ui[k]; await loadState(); renderTop(); if (location.hash.length > 2) location.hash = '#/'; else route(); };
+  $('#pwnote').innerHTML = sw?.switched ? `<div class="pw-note">Testing as <b>${esc(u.name)}</b> (${esc(u.username)}) – you see and act exactly as this user; changes are recorded under their name. <button class="btn sm primary" id="back">Back to ${esc(sw.real.username)}</button></div>`
+    : u.pwDefault ? `<div class="pw-note">You are still using your initial password. <button class="btn sm primary" id="pw2">Change password</button></div>` : '';
+  if ($('#pw')) $('#pw').onclick = passwordDialog; if ($('#pw2')) $('#pw2').onclick = passwordDialog;
+  const switchTo = async id => { const r = await postJson('/api/switch', { userId: id }); const j = await r.json().catch(() => ({})); if (!j.ok) return toast(j.error || 'Could not switch', 'error');
+    S.scope = ''; localSet('cy.scope', ''); for (const k in ui) delete ui[k]; history.replaceState(null, '', '#/'); await start(); };
+  if ($('#switch')) $('#switch').onchange = e => switchTo(e.target.value);
+  if ($('#back')) $('#back').onclick = () => switchTo(sw.real.id);
+  $('#logout').onclick = async () => { await postJson('/api/logout', {}).catch(() => {}); history.replaceState(null, '', '#/'); showLogin(); };
   const sc = $('#scope'); if (sc) sc.onchange = e => { S.scope = e.target.value; localSet('cy.scope', S.scope); for (const k in ui) if (ui[k]?.filter) ui[k].filter.branchId = ''; route(); };
   $('#theme').onclick = () => { const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; document.documentElement.dataset.theme = t; localSet('cy.brandTheme', t); };
+}
+
+function passwordDialog() {
+  dialog({ title: 'Change password', okLabel: 'Change password',
+    body: `<div class="grid3">${fld('req', 'Current password', inp('current', '', 'password', false, 'autocomplete="current-password"'), 'span2')}
+      ${fld('req', 'New password', inp('password', '', 'password', false, 'autocomplete="new-password" minlength="8"'), 'span2')}
+      ${fld('req', 'New password again', inp('confirm', '', 'password', false, 'autocomplete="new-password" minlength="8"'), 'span2')}</div>
+      <p class="hint">At least 8 characters, not the default password or your username.</p>`,
+    onOk: async fd => { await api('user.changePassword', fd, { quiet: true }); toast('Password changed'); renderTop(); } });
+}
+
+// Sign-in screen: replaces the whole page until a user signs in
+function showLogin(msg = '') {
+  const wasIn = !!S.data;
+  S.data = null; closeModal();
+  for (const k in ui) delete ui[k];
+  document.body.classList.add('signed-out');
+  $('#top').innerHTML = ''; $('#pwnote').innerHTML = '';
+  $('#main').innerHTML = `<div class="login"><form class="login-card" id="login" autocomplete="on">
+      <div class="login-brand">${MONOGRAM}<div><div class="brand-name">Chan Yew</div><div class="brand-sub">Operations</div></div></div>
+      <h1>Sign in</h1>
+      ${msg && wasIn ? `<div class="alert info">${esc(msg)}</div>` : ''}<div class="dlg-msg" id="lmsg"></div>
+      <label class="fld k-req"><span>Username</span><input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label class="fld k-req"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn primary" type="submit">Sign in</button>
+    </form></div>`;
+  const f = $('#login');
+  setTimeout(() => $('[name=username]', f).focus(), 30);
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const btn = $('button', f); btn.disabled = true;
+    try {
+      const r = await postJson('/api/login', Object.fromEntries(new FormData(f)));
+      const j = await r.json().catch(() => ({ ok: false, error: 'Server error' }));
+      if (!j.ok) throw new Error(j.error);
+      S.scope = ''; localSet('cy.scope', '');
+      await start();
+    } catch (err) { $('#lmsg').innerHTML = `<div class="alert error">${esc(err.message)}</div>`; btn.disabled = false; }
+  };
+}
+
+async function start() {
+  if (!await loadState()) return;
+  renderTop();
+  route();
 }
 
 (async function init() {
   document.documentElement.dataset.theme = localGet('cy.brandTheme') || 'light';
   $('#lists').innerHTML = `<datalist id="brands">${BRANDS.map(b => `<option value="${esc(b)}">`).join('')}</datalist>
     <datalist id="positions">${['Senior Artisan', 'Artisan', 'Apprentice Artisan', 'Front desk', 'Logistics', 'Branch Manager', 'Managing Director'].map(p => `<option value="${p}">`).join('')}</datalist>`;
-  await loadState();
-  renderTop();
-  route();
+  await start();
 })();
-

@@ -1,8 +1,8 @@
 {
   "name": "chanyew-erp",
-  "version": "0.8.5",
+  "version": "0.9.0",
   "private": true,
-  "description": "Chan Yew Leathers – repair job, work order, invoicing, multi-branch and HR system (local demo mode)",
+  "description": "Chan Yew Leathers – repair job, work order, invoicing, multi-branch and HR system ",
   "scripts": {
     "start": "node server/server.js",
     "seed": "node server/seed-cli.js",

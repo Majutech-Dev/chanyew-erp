@@ -2,7 +2,7 @@
 
 | # | Item | Why deferred | Affects | Needed from |
 |---|---|---|---|---|
-| D-01 | Real sign-in (passwords or SSO), user management | Not needed for the demo; required before real data | Every screen | Client / Majutech |
+| D-01 | ~~Real sign-in, user management~~ – username / password sign-in and Set-up → Users done 14 Dec 2026 (v0.8.0). Still open: SSO, password rules beyond 8 characters, forcing a change of the default password, two-factor sign-in, a Branch Manager role with money summaries for one branch | Sign-in built on client request; the rest not yet asked for | Every screen | Client / Majutech |
 | D-02 | WhatsApp sending (WhatsApp Business API provider, templates, opt-in) – messages are stored in a demo sink | Provider and account not chosen | WO stages, follow-up | Client |
 | D-03 | Xero / OCBC payment links pushed from the invoice; B2B remittance formats (incl. Excel) | Integration scope and samples pending | Invoices | Client (sample formats) |
 | D-04 | Sage 100 (SG) and overseas accounting: export or sync of invoices | Integration nature not discussed | Invoices | Client / Majutech |
