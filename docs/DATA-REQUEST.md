@@ -167,10 +167,10 @@ These need an answer rather than a spreadsheet. Where we hear nothing, the syste
 the **default** says — none of those is wrong, but some are guesses.
 
 1. **May we put real customer data on the test server?** It is an AWS machine in Singapore,
-   reached over HTTPS and kept behind a site password at all times. The system has no
-   individual logins yet, which is why the password is there and why it stays on. We need Chan
-   Yew's agreement, plus: anything in your PDPA obligations or customer terms that limits it;
-   whether the data must remain in Singapore; who gets the password, by name; and how long the
+   reached over HTTPS. Each person signs in with their own username and password, branch users
+   see their own branch only, and every account gets its own password before real data is
+   loaded. We need Chan Yew's agreement, plus: anything in your PDPA obligations or customer terms that limits it;
+   whether the data must remain in Singapore; who gets an account, by name; and how long the
    data stays before we clear it.
    *Default: testing starts on invented records and the real data loads later — a better order
    anyway, since testers learn the system on data nobody minds them breaking.*

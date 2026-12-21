@@ -2,7 +2,7 @@
 
 How Chan Yew Singapore's records in **Sage CRM** (browser-based, customised for Chan Yew) are mapped and loaded into Chan Yew ERP for UAT. Added 24 Nov 2026. Kuala Lumpur came from Access instead (`tools/import-access.js`).
 
-> The export files hold real client data. Keep them outside this repository, never commit them, and copy them to the server with `scp` only (see DEPLOY-UAT section 11). The UAT site password must stay on while they are loaded.
+> The export files hold real client data. Keep them outside this repository, never commit them, and copy them to the server with `scp` only (see DEPLOY-UAT section 11). Before loading them, make sure no UAT account is still on the default password (DEPLOY-UAT step 5).
 
 ## 1. What to export from Sage CRM
 

@@ -9,7 +9,7 @@ How to run the `uat` branch on the AWS EC2 server (Ubuntu 24.04, Singapore) behi
 | App | `/opt/chanyew-erp`, runs as Linux user `chanyew`, service `chanyew-erp`, port 3120 (internal only) |
 | Data | `/var/lib/chanyew-erp` (db.json, backups, uploaded photos) – outside the code folder |
 
-> **Sign-in (from v0.8.0, 14 Dec 2026).** The app has its own sign-in: `weiwen` (Super Admin, all branches), `superadmin` (Super Admin testing account that can switch user), `sgadmin` / `kladmin` / `bkkadmin` (branch admins) and `sg1–6`, `kl1–6`, `bkk1–6` (branch users). Accounts start with the password set for them in `INITIAL_PASSWORDS` in `.env` (step 5), **otherwise with `password`** – anyone who knows such a username can sign in until that user changes it (🔑 at the top right). `superadmin` keeps `password` on request: it sees every branch and can act as anyone. The nginx site password from earlier versions is no longer used (step 7).
+> **Sign-in (from v0.8.0, 14 Dec 2026).** The app has its own sign-in: `weiwen` (Super Admin, all branches), `superadmin` (Super Admin testing account that can switch user), `sgadmin` / `kladmin` / `bkkadmin` (branch admins) and `sg1–6`, `kl1–6`, `bkk1–6` (branch users). Accounts start with the password set for them in `INITIAL_PASSWORDS` in `.env` (step 5), **otherwise with `password`** – anyone who knows such a username can sign in until that user changes it (🔑 at the top right). `superadmin` sees every branch and can act as anyone. **Before real client data is loaded, no account may be left on `password`** – see "Replacing the default passwords" in step 5. The nginx site password from earlier versions is no longer used (step 7).
 
 ## 1. Server and firewall (AWS console) – done
 
@@ -64,6 +64,20 @@ EOF
 ```
 
 `.env` is excluded from git, so `git pull` never overwrites it. `INITIAL_PASSWORDS` gives accounts their own starting password (username=password, comma-separated, no spaces); the values are given to you separately, never written in git or this file. On a server set up before v0.9.0, add the line with `sudo -u chanyew nano /opt/chanyew-erp/.env` and restart (step 9): accounts still on the default password move to theirs; passwords users have changed are kept. Demo data is created on first start.
+
+**Replacing the default passwords (before loading real client data).** Gives every account still on `password` its own random one, adds them to `INITIAL_PASSWORDS` and restarts the app, which signs everyone out. Passwords already set in `.env` or changed by the user are kept.
+
+```bash
+cd /opt/chanyew-erp && (umask 077; sudo -u chanyew node -e 'const fs=require("fs"),c=require("crypto"),[,app,data]=process.argv,a=require(app+"/server/auth.js"),E=app+"/.env",k="abcdefghjkmnpqrstuvwxyz23456789",r=()=>Array.from({length:14},(_,i)=>i%5==4?"-":k[c.randomInt(k.length)]).join(""),L=fs.readFileSync(E,"utf8").trimEnd().split(/\r?\n/),P=/^\s*INITIAL_PASSWORDS\s*=/,old=(L.find(l=>P.test(l))||"").replace(P,""),m=new Map(old.split(",").filter(x=>x.indexOf("=")>0).map(x=>[x.slice(0,x.indexOf("=")).trim().toLowerCase(),x.slice(x.indexOf("=")+1).trim()]));for(const u of JSON.parse(fs.readFileSync(data+"/db.json","utf8")).users)if(a.verifyPassword("password",u.passwordHash)){const p=r();m.set(u.username,p);console.log(u.username+"  "+p)}fs.writeFileSync(E,L.filter(l=>!P.test(l)).concat("INITIAL_PASSWORDS="+[...m].map(x=>x.join("=")).join(",")).join("\n")+"\n")' /opt/chanyew-erp /var/lib/chanyew-erp >> ~/cy-passwords.txt) && sudo chmod 600 /opt/chanyew-erp/.env && sudo systemctl restart chanyew-erp && sleep 8 && wc -l ~/cy-passwords.txt
+```
+
+Then check – expect `none`:
+
+```bash
+cd /opt/chanyew-erp && sudo -u chanyew node -e 'const a=require("/opt/chanyew-erp/server/auth.js"),u=JSON.parse(require("fs").readFileSync("/var/lib/chanyew-erp/db.json","utf8")).users.filter(x=>a.verifyPassword("password",x.passwordHash));console.log("Still on the default password:",u.map(x=>x.username).join(", ")||"none")'
+```
+
+The new passwords are in `~/cy-passwords.txt`, readable by `ubuntu` only. Move them to the password manager, give each tester theirs privately, then delete the file with `shred -u ~/cy-passwords.txt`. An account created later in **Set-up → Users** starts on `password` again, so run this again after adding users.
 
 ## 6. Keep the app running (systemd)
 
