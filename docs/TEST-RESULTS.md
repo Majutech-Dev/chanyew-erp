@@ -79,6 +79,12 @@
 - Technician list empty (Singapore staff hidden in the page to reproduce UAT, where the Access import left no Singapore staff): **Set stage… → Technician** turns the hint red – "No technicians in Singapore HQ yet … Add them in Staff: open the person and tick Technician / artisan" – and **Update stage** is disabled. The ⏱ Log time button already read "No technicians in this branch".
 - `npm test`: 23 of 23 pass (AT-23 new; AT-05 and AT-17 re-stated for Singapore without GST).
 
+## Browser checks – v0.9.3 the demo seed and the year end (24 Dec 2026)
+- `npm run seed` runs again (it refused all week): "Demo data loaded: 10 customers, 18 sales orders, 38 work orders, 11 invoices, 15 staff."
+- All six seeded leave records sit inside one year. Farid Hassan's, which ran 31 Dec → 1 Jan and was what broke the seed, is now a one-day leave on 31 Dec 2026. Ong Ah Seng's January leave is still a 2027 record and numbered `LV-2027-0001`, so the year-based numbering is untouched.
+- Signed in as `sg1` at http://localhost:3120: the Leave screen lists the four Singapore records with their dates, days and statuses, and `/api/state` returns none crossing a year end.
+- `npm test`: 24 of 24 pass. **AT-24** was checked against the bug — with the clamp removed it fails, with it in place it passes.
+
 ## Known limits
 - No real WhatsApp / Xero / Sage connections (DEFERRED D-02…D-04). Sign-in is username / password only, with a shared default password until each user changes theirs (W-20).
 - The Sage CRM import has not been run on the client's real exports – they have not arrived (D-06). How much history to load is open (D-17).- Malaysia and Thailand printouts use the Singapore format with placeholder company details until those are supplied (D-07).

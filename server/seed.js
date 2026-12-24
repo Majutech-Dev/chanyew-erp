@@ -26,11 +26,11 @@ function emptyDb() {
 // small deterministic random generator so every seed is the same
 function rng(seed) { let s = seed; return () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; }; }
 
-function buildSeed() {
+function buildSeed(todayIso) {
   const db = emptyDb();
   const SUPER = db.users[0];
   const opsOf = b => db.users.find(u => u.branchId === b);
-  const T = today(), d = n => addDays(T, -n);
+  const T = todayIso || today(), d = n => addDays(T, -n);   // todayIso lets tests build the seed on any date
   const act = (user, name, p) => runAction(db, user, name, p);
   const rand = rng(41);
 
@@ -182,7 +182,12 @@ function buildSeed() {
   // leave
   const S = name => db.staff.find(s => s.name === name);
   const wd = s => { const k = new Date(s + 'T00:00:00').getDay(); return k === 6 ? addDays(s, 2) : k === 0 ? addDays(s, 1) : s; };
-  const lv = (who, type, from, to, reason) => { from = wd(from); to = to < from ? from : wd(to) < from ? from : wd(to); return act(opsOf(S(who).branchId), 'leave.apply', { staffId: S(who).id, type, from, to, reason }); };
+  const lastWorkday = y => { let s = `${y}-12-31`; while ([0, 6].includes(new Date(s + 'T00:00:00').getDay())) s = addDays(s, -1); return s; };
+  const lv = (who, type, from, to, reason) => { from = wd(from); to = to < from ? from : wd(to) < from ? from : wd(to);
+    // Demo dates are relative to today, so in the last days of December a range would cross into the next
+    // year, which leave.apply refuses. Pull it back into the year it starts in (W-25).
+    if (to.slice(0, 4) !== from.slice(0, 4)) { to = lastWorkday(from.slice(0, 4)); if (to < from) from = to; }
+    return act(opsOf(S(who).branchId), 'leave.apply', { staffId: S(who).id, type, from, to, reason }); };
   const decide = (l, decision, note = '') => act(SUPER, 'leave.decide', { id: l.id, decision, note });
   decide(lv('Goh Mei Ling', 'Annual', d(40), d(36), 'Family trip'), 'Approved');
   decide(lv('Kumar Raj', 'Medical', d(10), d(10), 'Fever (MC submitted)'), 'Approved');

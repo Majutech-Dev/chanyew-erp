@@ -496,3 +496,18 @@ test('AT-23 Singapore charges no GST until the branch rate is set; issued docume
   assert.deepEqual([iv2.taxRate, iv2.tax, iv2.total], [9, 18, 218]);   // new documents pick the rate up
   assert.deepEqual([iv1.taxRate, iv1.tax, iv1.total], [0, 0, 200]);    // the issued one is untouched
 });
+
+test('AT-24 the demo seed builds on any date, and no demo leave spans a year end', () => {
+  // The seed dates run from "today", so in the last days of December a leave ran from 31 Dec into
+  // 1 Jan, which leave.apply refuses - npm test and npm run seed both failed on those days.
+  // The dates below must be in the past: the workflow rules still validate against the real clock,
+  // so a seed built in the future trips "Date must be today or earlier" in wo.logTime.
+  for (const day of ['2025-06-16', '2025-12-23', '2025-12-24', '2025-12-29', '2025-12-30', '2025-12-31']) {
+    const db = buildSeed(day);
+    assert.ok(db.leaves.length >= 6, `${day}: expected the demo leave records, got ${db.leaves.length}`);
+    for (const l of db.leaves) {
+      assert.equal(l.from.slice(0, 4), l.to.slice(0, 4), `${day}: ${l.ref} runs ${l.from} to ${l.to}, across a year end`);
+      assert.ok(l.days > 0, `${day}: ${l.ref} has no working days`);
+    }
+  }
+});

@@ -69,6 +69,18 @@ Small file, quick win: it is what makes the printed invoice issuable.
   tax invoice and the field currently reads *(to be provided)*.
 - **Bank details** for the invoice footer — the field says *details to be provided*.
 
+**Singapore bills under two entities** (Wei Wen, 24 Dec 2026): legacy work under the sole
+proprietor, the rest under the Pte Ltd. The system holds nothing for the second one yet, and an
+invoice cannot print under a company whose registration number and address we do not have.
+
+| Field | CHAN YEW LEATHER BAGS MANUFACTURER |
+|---|---|
+| Company registration number | to be provided |
+| Registered address, as it should print | to be provided |
+| Bank / PayNow details for the invoice footer | to be provided |
+| Invoice terms, if different from the Pte Ltd | to be provided |
+| GST registered too, when Chan Yew registers? | to be confirmed |
+
 **Malaysia and Thailand** are missing entirely. Both print on the Singapore layout with
 placeholders until these arrive:
 
@@ -209,6 +221,16 @@ the **default** says — none of those is wrong, but some are guesses.
    to a log instead of sending it, so testers can read the wording but nothing reaches a
    customer. Switching it on needs the WhatsApp Business provider Chan Yew wants and whose
    account the messages come from. *Default: it stays in the log for the whole of testing.*
+
+9. **The two Singapore entities** — three answers decide how this is built, and only the first
+   changes the shape of the work. **(a) Is the company known when the customer drops the item
+   off, or only at billing?** If it is known at drop-off, the choice belongs on the sales order
+   and flows through to the invoice; if only at billing, it belongs on the invoice alone, which
+   is a much smaller change. **(b) Can one customer have items under both companies?** If not,
+   the company can default from the customer and nobody picks it twice. **(c) Separate invoice
+   numbers per company, or one running Singapore sequence?** *Default: picked on the invoice,
+   defaulting from the customer, with its own number sequence per company — one unbroken run
+   each, which is what W-06 already assumes and what accounts will expect.*
 
 ---
 
