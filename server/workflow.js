@@ -52,6 +52,12 @@ function changedFields(before, after, labels) {
 
 // ---------- calculations ----------
 function branchOf(db, id) { return find(db.branches, id, 'Branch'); }
+// The company identity printed on a document, copied when it is raised so a reprint years later still shows the
+// entity it was issued under. Editing a branch in Set-up must not rewrite documents already sent (W-26).
+function companyOf(b) {
+  return { legalName: b.legalName, regNo: b.regNo, taxRegNo: b.taxRegNo, address: b.address,
+    phone: b.phone, website: b.website, bankInfo: b.bankInfo, invoiceTerms: b.invoiceTerms };
+}
 function woAmount(wo) { return wo.stage === 'Cancelled' ? 0 : round2(wo.unitPrice); }
 function woTotals(wo, taxRate) {
   const sub = woAmount(wo), tax = round2(sub * taxRate / 100), total = round2(sub + tax);
@@ -224,7 +230,7 @@ const actions = {
       const b = branchOf(db, branchId);
       const year = fields.date.slice(0, 4);
       const so = { id: newId(db, 'SO'), ref: `SO-${b.id}-${year}-${pad(nextSeq(db, `so-${b.id}-${year}`), 4)}`, branchId: b.id,
-        ...fields, currency: b.currency, taxLabel: b.taxLabel, taxRate: b.taxRate, status: 'Open', createdAt: nowIso(), createdBy: user.name, history: [] };
+        ...fields, currency: b.currency, taxLabel: b.taxLabel, taxRate: b.taxRate, company: companyOf(b), status: 'Open', createdAt: nowIso(), createdBy: user.name, history: [] };
       hist(so, user, 'Created'); db.salesOrders.push(so); audit(db, user, 'Sales order created', so.ref);
       return so;
     }
@@ -398,7 +404,7 @@ const actions = {
     const subtotal = round2(lines.reduce((a, l) => a + l.amount, 0)), tax = round2(subtotal * b.taxRate / 100), total = round2(subtotal + tax);
     const deposits = round2(lines.reduce((a, l) => a + l.deposit, 0));
     const inv = { id: newId(db, 'INV'), ref: `${kind}-${b.id}-${year}-${pad(nextSeq(db, `iv-${b.id}-${year}`), 4)}`, kind, branchId, customerId,
-      date, shipDate, paymentTerm: term, dueDate: addDays(date, PAYMENT_TERMS[term]), currency: b.currency, taxLabel: b.taxLabel, taxRate: b.taxRate,
+      date, shipDate, paymentTerm: term, dueDate: addDays(date, PAYMENT_TERMS[term]), currency: b.currency, taxLabel: b.taxLabel, taxRate: b.taxRate, company: companyOf(b),
       lines, subtotal, tax, total, deposits, amountDue: round2(total - deposits), customerPo: str(p.customerPo), notes: str(p.notes),
       payments: [], status: 'Issued', givId: '', createdAt: nowIso(), createdBy: user.name, history: [] };
     if (inv.amountDue <= 0) inv.status = 'Paid';
@@ -457,7 +463,7 @@ const actions = {
     const term = str(p.paymentTerm) || cust.paymentTerm; if (!(term in PAYMENT_TERMS)) fail('Choose a payment term.');
     const b = branchOf(db, branchId), year = date.slice(0, 4);
     invs.sort((x, y) => x.dueDate.localeCompare(y.dueDate) || x.ref.localeCompare(y.ref));
-    const giv = { id: newId(db, 'GIV'), ref: `GIV-${b.id}-${year}-${pad(nextSeq(db, `giv-${b.id}-${year}`), 4)}`, branchId, customerId, currency: b.currency,
+    const giv = { id: newId(db, 'GIV'), ref: `GIV-${b.id}-${year}-${pad(nextSeq(db, `giv-${b.id}-${year}`), 4)}`, branchId, customerId, currency: b.currency, company: companyOf(b),
       date, paymentTerm: term, dueDate: addDays(date, PAYMENT_TERMS[term]), invoiceIds: invs.map(i => i.id), customerPo: str(p.customerPo), notes: str(p.notes),
       payments: [], status: 'Issued', createdAt: nowIso(), createdBy: user.name, history: [] };
     for (const i of invs) { i.givId = giv.id; hist(i, user, `Grouped into ${giv.ref}`); }

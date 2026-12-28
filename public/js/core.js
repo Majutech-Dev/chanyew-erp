@@ -54,6 +54,9 @@ const me = () => S.data.me;
 const isSuper = () => me().role === 'super';
 const byId = (list, id) => (S.data[list] || []).find(x => x.id === id);
 const branch = id => S.data.branches.find(b => b.id === id);
+// Company details for a printed document: the copy kept when it was raised, so a reprint shows the entity it was
+// issued under. Records from before v0.9.4, and the work order, fall back to the branch as it is now (W-26).
+const company = r => (r && r.company) || branch(r && r.branchId) || {};
 const customer = id => S.data.customers.find(c => c.id === id);
 const staffName = id => (S.data.allStaffNames.find(s => s.id === id) || {}).name || '';
 const inScope = r => !S.scope || r.branchId === S.scope;

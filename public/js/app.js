@@ -126,12 +126,14 @@ VIEWS.settings = el => {
 // ---------- Printable documents (white, A4) ----------
 VIEWS.print = (el, type, ids) => {
   const back = () => history.length > 1 ? history.back() : (location.hash = '#/');
+  // Identity from the copy kept on the document when it was raised; the branch supplies only the tax label (W-26)
+  const co = (r, b = r) => ({ ...branch(b.branchId), ...company(r) });
   const head = (b, title, zh = '') => `<div class="doc-head"><div class="doc-brand">${MONOGRAM}<div><div class="doc-co">Chan Yew</div><div class="doc-co-sub">Leather Artisans · Est. 1941</div><div>${esc(b.legalName)}</div><div>${esc(b.address)}</div><div>Tel ${esc(b.phone)} · Reg. ${esc(b.regNo)} · ${esc(b.taxLabel)} reg. ${esc(b.taxRegNo)}</div></div></div>
     <div class="doc-title">${title}${zh ? `<div class="zh">${zh}</div>` : ''}</div></div>`;
   const kv = pairs => `<table class="doc-kv">${pairs.filter(p => p[1] !== undefined).map(([k, v]) => `<tr><th>${k}</th><td>${v || ''}</td></tr>`).join('')}</table>`;
   let html = '';
   if (type === 'so') {
-    const so = byId('salesOrders', ids); const b = branch(so.branchId), c = customer(so.customerId), w = woOf(so.id), t = soTotals(so);
+    const so = byId('salesOrders', ids); const b = co(so), c = customer(so.customerId), w = woOf(so.id), t = soTotals(so);
     html = `<div class="doc page">${head(b, 'SALES ORDER / QUOTATION')}
       <div class="doc-two">${kv([['Customer', `<b>${esc(c.name)}</b>`], ['Attn', esc(c.contactPerson)], ['Address', esc(c.address)], ['Phone', esc(c.phone)]])}${kv([['SO no.', `<b>${esc(so.ref)}</b>`], ['Date', fmtDate(so.date)], ['Customer ref', esc(so.customerRef)], ['Payment term', esc(c.paymentTerm)], ['Currency', so.currency]])}</div>
       <table class="doc-lines"><thead><tr><th>#</th><th>WO no.</th><th>RO no.</th><th>Item</th><th>Condition</th><th>Work to be done</th><th>Est. ready</th><th class="num">Amount</th></tr></thead><tbody>
@@ -143,7 +145,7 @@ VIEWS.print = (el, type, ids) => {
       <div class="doc-sign"><div>Customer acceptance</div><div>For Chan Yew Leathers</div></div><p class="doc-foot">Layout placeholder – replace with Chan Yew's SO template (D-07).</p></div>`;
   }
   if (type === 'wo') {
-    html = ids.split(',').map(id => byId('workOrders', id)).filter(Boolean).map(x => { const b = branch(x.branchId), c = customer(x.customerId), so = byId('salesOrders', x.soId);
+    html = ids.split(',').map(id => byId('workOrders', id)).filter(Boolean).map(x => { const so = byId('salesOrders', x.soId), b = co(so || x, x), c = customer(x.customerId);
       return `<div class="doc page">${head(b, 'WORK ORDER', '工作单')}
         <div class="doc-two">${kv([['WO no. 工单号', `<b class="big">${esc(x.ref)}</b>`], ['RO no. 单据号', `<b>${esc(x.roNumber)}</b>`], ['SO no.', esc(so?.ref)], ['Type 类型', `${x.orderType} · ${esc(x.productCode)}`]])}
           ${kv([['Customer 客户', esc(c.name)], ['Logged 收件', fmtDate(x.createdAt)], ['Est. ready 预计完成', `<b>${fmtDate(x.estDate)}</b>`], ['Location 位置', esc(x.location)], ['Technician 师傅', esc(staffName(x.technicianId))]])}</div>
@@ -155,7 +157,7 @@ VIEWS.print = (el, type, ids) => {
         <div class="doc-sign"><div>QC 质检</div><div>Released 交付</div></div><p class="doc-foot">Internal workshop document – prices are not shown. Layout placeholder for Chan Yew's WO template (D-07).</p></div>`; }).join('');
   }
   if (type === 'iv') {
-    const inv = byId('invoices', ids); const b = branch(inv.branchId), c = customer(inv.customerId); const paid = inv.amountDue - invBalance(inv);
+    const inv = byId('invoices', ids); const b = co(inv), c = customer(inv.customerId); const paid = inv.amountDue - invBalance(inv);
     html = `<div class="doc page">${head(b, 'TAX INVOICE')}${inv.status === 'Void' ? '<div class="void">VOID</div>' : ''}
       <div class="doc-two">${kv([['Bill to', `<b>${esc(c.name)}</b>`], ['Attn', esc(c.contactPerson)], ['Address', esc(c.address)], ['Phone', esc(c.phone)]])}
         ${kv([['Invoice no.', `<b>${esc(inv.ref)}</b>`], ['Date', fmtDate(inv.date)], ['Shipped', fmtDate(inv.shipDate)], ['Your ref', esc(inv.customerPo)], ...(activeGivOf(inv) ? [['Group invoice', esc(activeGivOf(inv).ref)]] : []), ['Terms', esc(inv.paymentTerm)], ['Due date', `<b>${fmtDate(inv.dueDate)}</b>`]])}</div>
@@ -168,7 +170,7 @@ VIEWS.print = (el, type, ids) => {
       <p class="doc-foot">Computer-generated invoice. Layout placeholder – replace with Chan Yew's IV template (D-07).</p></div>`;
   }
   if (type === 'giv') {
-    const g = byId('groupInvoices', ids); const b = branch(g.branchId), c = customer(g.customerId), invs = givInvoices(g);
+    const g = byId('groupInvoices', ids); const b = co(g), c = customer(g.customerId), invs = givInvoices(g);
     html = `<div class="doc page">${head(b, 'GROUP INVOICE')}${g.status === 'Void' ? '<div class="void">VOID</div>' : ''}
       <div class="doc-two">${kv([['Bill to', `<b>${esc(c.name)}</b>`], ['Attn', esc(c.contactPerson)], ['Address', esc(c.address)], ['Phone', esc(c.phone)]])}
         ${kv([['Group invoice no.', `<b>${esc(g.ref)}</b>`], ['Date', fmtDate(g.date)], ['Your ref', esc(g.customerPo)], ['Terms', esc(g.paymentTerm)], ['Due date', `<b>${fmtDate(g.dueDate)}</b>`]])}</div>

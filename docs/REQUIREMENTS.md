@@ -20,6 +20,7 @@ Sources: `Requirements.docx` (30 Oct 2026, primary). Other client documents (mee
 - R-3.2 Each SO item automatically creates its own work order (WO). – AT-01
 - R-3.3 Prices use the branch's currency and tax. – AT-08
 - R-3.4 Cancelling an SO closes its open items as zero-value "return as requested" work orders. – AT-13
+- R-3.5 A sales order, invoice and group invoice keep the company they were raised under — legal name, registration no., address, bank details and terms — and the printouts show that copy, so editing a branch in Set-up never rewrites a document already sent. A work order shows its sales order's. *Added 28 Dec 2026 – found while scoping the two Singapore entities (Update log row 28).* – AT-25
 
 ### R-4 Work orders
 - R-4.1 WO number is system generated (`WO` + 8 digits). B2B WOs carry the customer's RO/docket number, numbered `001` onwards when the customer has none; RO numbers are unique per customer, and an automatic number skips any the customer already uses (typed in by hand or brought in by a data import). – AT-01, AT-02

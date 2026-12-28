@@ -511,3 +511,40 @@ test('AT-24 the demo seed builds on any date, and no demo leave spans a year end
     }
   }
 });
+
+test('AT-25 a sales order, invoice and group invoice keep the company they were issued under when the branch is edited', () => {
+  // Printouts used to read the legal name, registration no., address, bank details and terms live from the branch,
+  // so editing Set-up -> Branches silently rewrote every document already sent. With two Singapore entities coming
+  // (README row 28) a reprint could show the wrong company, so each document keeps its own copy (W-26).
+  const { db, SUPER, SG } = fresh();
+  const sg = db.branches.find(b => b.id === 'SG');
+  const was = { legalName: sg.legalName, regNo: sg.regNo, address: sg.address, bankInfo: sg.bankInfo, invoiceTerms: sg.invoiceTerms };
+
+  const so1 = newSo(db, SG, 'Luxe Again', 'SG');
+  const w1 = run(db, SG, 'so.addLine', { soId: so1.id, ...line({ unitPrice: 200 }) }); completeWo(db, SG, w1);
+  const iv1 = run(db, SG, 'invoice.create', { woIds: [w1.id], shipDate: today(), date: today() });
+  const giv1 = run(db, SG, 'giv.create', { invoiceIds: [iv1.id] });
+  for (const [what, r] of [['sales order', so1], ['invoice', iv1], ['group invoice', giv1]])
+    assert.equal(r.company.legalName, was.legalName, `the ${what} did not copy the company`);
+  assert.deepEqual({ ...iv1.company, taxRegNo: undefined, phone: undefined, website: undefined }, { ...was, taxRegNo: undefined, phone: undefined, website: undefined });
+
+  const now = { legalName: 'Chan Yew Leather Bags Manufacturer', regNo: 'T00SP0000A', address: '1 Demo Road Singapore 000000',
+    bankInfo: 'Sole proprietor account - to be provided', invoiceTerms: 'Sole proprietor terms.' };
+  run(db, SUPER, 'branch.save', { ...sg, ...now });
+  assert.equal(db.branches.find(b => b.id === 'SG').legalName, now.legalName);
+
+  for (const [what, r] of [['sales order', so1], ['invoice', iv1], ['group invoice', giv1]]) {
+    assert.equal(r.company.legalName, was.legalName, `the issued ${what} was rewritten by the branch edit`);
+    assert.equal(r.company.regNo, was.regNo, `the issued ${what} kept the wrong registration no.`);
+    assert.equal(r.company.address, was.address, `the issued ${what} kept the wrong address`);
+  }
+  assert.equal(iv1.company.bankInfo, was.bankInfo);
+  assert.equal(so1.company.invoiceTerms, was.invoiceTerms);
+
+  const so2 = newSo(db, SG, 'Luxe Again', 'SG');
+  const w2 = run(db, SG, 'so.addLine', { soId: so2.id, ...line({ unitPrice: 200 }) }); completeWo(db, SG, w2);
+  const iv2 = run(db, SG, 'invoice.create', { woIds: [w2.id], shipDate: today(), date: today() });
+  assert.equal(so2.company.legalName, now.legalName);        // documents raised after the change use the new entity
+  assert.equal(iv2.company.regNo, now.regNo);
+  assert.equal(iv1.company.regNo, was.regNo);                // and the earlier one is still untouched
+});

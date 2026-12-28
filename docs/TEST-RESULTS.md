@@ -85,6 +85,14 @@
 - Signed in as `sg1` at http://localhost:3120: the Leave screen lists the four Singapore records with their dates, days and statuses, and `/api/state` returns none crossing a year end.
 - `npm test`: 24 of 24 pass. **AT-24** was checked against the bug — with the clamp removed it fails, with it in place it passes.
 
+## Browser checks – v0.9.4 the company on a printed document (28 Dec 2026)
+- Seeded fresh, then stripped the new snapshot from `IV-SG-2025-0001` by hand to stand in for a record from before this change (UAT data and the Sage import have none).
+- Signed in as `weiwen` and renamed the Singapore branch in Set-up → Branches: legal name to "Chan Yew Leather Bags Manufacturer", registration no. to `T00SP0000A`.
+- Reprinted after the rename: `SO-SG-2025-0001`, `WO25000001`, `IV-SG-2025-0002` and `GIV-SG-2025-0001` all still print **CHAN YEW LEATHERS PTE. LTD. · 201133954-H**, which is the entity they were raised under. Before this change all four would have shown the new name.
+- `IV-SG-2025-0001`, the record with no snapshot, printed the new name with no error — the fallback works, so nothing needs migrating.
+- A sales order raised after the rename (`SO-SG-2026-0009`) picked up the new entity.
+- `npm test`: 25 of 25 pass. **AT-25** was checked against the bug — with the snapshot removed from `invoice.create` it fails, with it in place it passes.
+
 ## Known limits
 - No real WhatsApp / Xero / Sage connections (DEFERRED D-02…D-04). Sign-in is username / password only, with a shared default password until each user changes theirs (W-20).
 - The Sage CRM import has not been run on the client's real exports – they have not arrived (D-06). How much history to load is open (D-17).- Malaysia and Thailand printouts use the Singapore format with placeholder company details until those are supplied (D-07).
